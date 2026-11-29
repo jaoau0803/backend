@@ -6,6 +6,7 @@ import (
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/protocol/consts"
+	"github.com/perfect-panel/server/pkg/logger"
 )
 
 // CorsMiddleware is the permissive CORS policy: it reflects any Origin and
@@ -36,15 +37,26 @@ func NewCorsMiddleware(allowedOrigins []string) app.HandlerFunc {
 		switch {
 		case len(allowed) > 0:
 			if allowed[normalizeOrigin(origin)] {
-				allowOrigin(ctx, origin)
+				allowOrigin(ctx, origin, true)
+			} else if origin != "" {
+				route := ctx.FullPath()
+				if route == "" {
+					// Do not log the raw URL: unmatched paths are caller-controlled.
+					route = "<unmatched>"
+				}
+				logger.WithContext(c).Infow(
+					"cors origin rejected",
+					logger.Field("origin", origin),
+					logger.Field("route", route),
+				)
 			}
 			// The answer depends on the Origin, so a shared cache must not
 			// serve one origin's answer to another.
 			ctx.Header("Vary", "Origin")
 		case origin != "":
-			allowOrigin(ctx, origin)
+			allowOrigin(ctx, origin, true)
 		default:
-			allowOrigin(ctx, "*")
+			allowOrigin(ctx, "*", false)
 		}
 		if string(ctx.Method()) == consts.MethodOptions {
 			ctx.AbortWithStatus(consts.StatusNoContent)
@@ -55,13 +67,16 @@ func NewCorsMiddleware(allowedOrigins []string) app.HandlerFunc {
 	}
 }
 
-// allowOrigin writes the headers admitting origin with credentials.
-func allowOrigin(ctx *app.RequestContext, origin string) {
+// allowOrigin writes the CORS headers admitting origin, enabling credentials
+// only when allowCredentials is true and origin is concrete (not "*").
+func allowOrigin(ctx *app.RequestContext, origin string, allowCredentials bool) {
 	ctx.Header("Access-Control-Allow-Origin", origin)
-	ctx.Header("Access-Control-Allow-Methods", "POST, GET, OPTIONS, PUT, DELETE, UPDATE")
-	ctx.Header("Access-Control-Allow-Headers", "Content-Type, Origin, X-CSRF-Token, Authorization, AccessToken, Token, Range")
-	ctx.Header("Access-Control-Expose-Headers", "Content-Length, Access-Control-Allow-Origin, Access-Control-Allow-Headers")
-	ctx.Header("Access-Control-Allow-Credentials", "true")
+	ctx.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+	ctx.Header("Access-Control-Allow-Headers", "Content-Type, Origin, X-CSRF-Token, Authorization, AccessToken, Token, Range, Idempotency-Key, Last-Event-ID, Login-Type")
+	ctx.Header("Access-Control-Expose-Headers", "Content-Length, Access-Control-Allow-Origin, Access-Control-Allow-Headers, X-Request-Id")
+	if allowCredentials && origin != "*" {
+		ctx.Header("Access-Control-Allow-Credentials", "true")
+	}
 	ctx.Header("Access-Control-Max-Age", "172800")
 }
 

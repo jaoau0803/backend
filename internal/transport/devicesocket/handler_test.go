@@ -16,6 +16,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/perfect-panel/server/internal/infra/requestctx"
 	"github.com/perfect-panel/server/internal/module/identity/entity/user"
+	"github.com/perfect-panel/server/pkg/logger/logtest"
 	"github.com/perfect-panel/server/pkg/xerr"
 )
 
@@ -69,7 +70,12 @@ type handshake struct {
 
 func dialHertz(t *testing.T, base, path string) (*websocket.Conn, handshake, error) {
 	t.Helper()
-	conn, resp, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(base, "http")+path, nil)
+	return dialHertzWithHeader(t, base, path, nil)
+}
+
+func dialHertzWithHeader(t *testing.T, base, path string, header http.Header) (*websocket.Conn, handshake, error) {
+	t.Helper()
+	conn, resp, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(base, "http")+path, header)
 	var answer handshake
 	if resp != nil {
 		answer.status = resp.StatusCode
@@ -183,5 +189,49 @@ func TestHandlerRefusesForeignUsersAndPlainRequests(t *testing.T) {
 	}
 	if dm.Online() != 0 {
 		t.Fatalf("a refused request registered a device: %d online", dm.Online())
+	}
+}
+
+func TestHandlerLogsRejectedOriginHandshake(t *testing.T) {
+	logs := logtest.NewCollector(t)
+
+	dm := NewDeviceManager(3600, 3600, []string{"https://app.example.com"})
+	defer dm.Stop()
+	base := hertzDeviceServer(t, dm, signedInAs(7, "session-7"), HandlerDeps{})
+
+	conn, answer, err := dialHertzWithHeader(t, base, "/v1/app/ws/7/phone", http.Header{"Origin": {"https://evil.example.com"}})
+	if !errors.Is(err, websocket.ErrBadHandshake) {
+		if conn != nil {
+			_ = conn.Close()
+		}
+		t.Fatalf("dial with disallowed origin = %v, want a refused handshake", err)
+	}
+	if answer.status != http.StatusForbidden {
+		t.Fatalf("disallowed origin status = %d, want 403", answer.status)
+	}
+	got := logs.String()
+	for _, want := range []string{
+		"device socket origin rejected",
+		`"client_ip":"127.0.0.1"`,
+		`"origin":"https://evil.example.com"`,
+		`"reason":"origin not allowed"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("rejection log missing %q: %s", want, got)
+		}
+	}
+
+	// Non-403 HandshakeErrors (e.g. plain GET -> 400) must not emit origin rejection logs.
+	logs.Reset()
+	plain, err := http.Get(base + "/v1/app/ws/7/phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = plain.Body.Close()
+	if plain.StatusCode != http.StatusBadRequest {
+		t.Fatalf("plain GET status = %d, want 400", plain.StatusCode)
+	}
+	if got := logs.String(); strings.Contains(got, "device socket origin rejected") {
+		t.Fatalf("unexpected origin rejection log on 400 handshake error: %s", got)
 	}
 }

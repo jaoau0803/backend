@@ -3,12 +3,14 @@ package devicesocket
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strconv"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/perfect-panel/server/internal/infra/requestctx"
 	"github.com/perfect-panel/server/internal/module/identity/entity/user"
 	"github.com/perfect-panel/server/pkg/httpx"
+	"github.com/perfect-panel/server/pkg/logger"
 	"github.com/perfect-panel/server/pkg/xerr"
 )
 
@@ -63,6 +65,14 @@ func Handler(manager *DeviceManager, deps HandlerDeps) app.HandlerFunc {
 		if err := manager.UpgradeHertz(c, session, userID, identifier, maxDevices); err != nil {
 			var refused *HandshakeError
 			if errors.As(err, &refused) {
+				if refused.Status == http.StatusForbidden {
+					logger.WithContext(ctx).Infow(
+						"device socket origin rejected",
+						logger.RiskField("client_ip", c.ClientIP()),
+						logger.Field("origin", string(c.GetHeader("Origin"))),
+						logger.Field("reason", refused.Reason),
+					)
+				}
 				c.String(refused.Status, refused.Reason)
 				return
 			}

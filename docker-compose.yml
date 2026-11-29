@@ -15,7 +15,7 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - ./etc/ppanel.yaml:/app/etc/ppanel.yaml
     # Non-interactive installation (docs/guide/config.md, "Environment

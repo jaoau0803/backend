@@ -3,10 +3,12 @@ package middleware
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/app/server"
+	"github.com/perfect-panel/server/pkg/logger/logtest"
 )
 
 // corsRequest sends method with origin through the CORS middleware built
@@ -46,6 +48,9 @@ func TestCorsWithoutAnAllowlistReflectsTheOrigin(t *testing.T) {
 	c, _ = corsRequest(t, nil, http.MethodGet, "")
 	if got := string(c.Response.Header.Peek("Access-Control-Allow-Origin")); got != "*" {
 		t.Fatalf("Access-Control-Allow-Origin without an Origin = %q, want *", got)
+	}
+	if got := string(c.Response.Header.Peek("Access-Control-Allow-Credentials")); got != "" {
+		t.Fatalf("Access-Control-Allow-Credentials without an Origin = %q, want empty", got)
 	}
 }
 
@@ -100,8 +105,80 @@ func TestCorsPreflightIsAnsweredWithoutTheHandler(t *testing.T) {
 			t.Fatalf("%s: handler reached = %v, status = %d", origin, reached, c.Response.StatusCode())
 		}
 		acao := string(c.Response.Header.Peek("Access-Control-Allow-Origin"))
-		if (origin == "https://panel.example") != (acao == origin) {
+		admitted := origin == "https://panel.example"
+		if admitted != (acao == origin) {
 			t.Fatalf("%s: Access-Control-Allow-Origin = %q", origin, acao)
 		}
+		if !admitted {
+			continue
+		}
+		methods := string(c.Response.Header.Peek("Access-Control-Allow-Methods"))
+		if !strings.Contains(methods, "PATCH") || strings.Contains(methods, "UPDATE") {
+			t.Fatalf("Access-Control-Allow-Methods = %q, want PATCH and no UPDATE", methods)
+		}
+		allowHeaders := string(c.Response.Header.Peek("Access-Control-Allow-Headers"))
+		for _, want := range []string{"Idempotency-Key", "Last-Event-ID", "Login-Type"} {
+			if !strings.Contains(allowHeaders, want) {
+				t.Fatalf("Access-Control-Allow-Headers = %q, missing %q", allowHeaders, want)
+			}
+		}
+		exposeHeaders := string(c.Response.Header.Peek("Access-Control-Expose-Headers"))
+		if !strings.Contains(exposeHeaders, "X-Request-Id") {
+			t.Fatalf("Access-Control-Expose-Headers = %q, missing X-Request-Id", exposeHeaders)
+		}
+	}
+}
+
+func TestCorsLogsRejectedOriginsWithRouteTemplate(t *testing.T) {
+	logs := logtest.NewCollector(t)
+
+	engine := server.Default()
+	engine.Use(NewCorsMiddleware([]string{"https://panel.example"}))
+	engine.GET("/v1/common/heartbeat", func(_ context.Context, c *app.RequestContext) {
+		c.String(http.StatusOK, "ok")
+	})
+
+	// Matched route logs the route template.
+	matched := requestContext(engine, http.MethodGet, "/v1/common/heartbeat")
+	matched.Request.Header.Set("Origin", "https://evil.example")
+	engine.ServeHTTP(context.Background(), matched)
+	if matched.Response.StatusCode() != http.StatusOK {
+		t.Fatalf("matched status = %d, want 200", matched.Response.StatusCode())
+	}
+	got := logs.String()
+	for _, want := range []string{"cors origin rejected", `"origin":"https://evil.example"`, `"route":"/v1/common/heartbeat"`} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("matched rejection log missing %q: %s", want, got)
+		}
+	}
+
+	// Unmatched OPTIONS preflight falls back to "<unmatched>" and omits the raw URL.
+	logs.Reset()
+	preflight := requestContext(engine, http.MethodOptions, "/v1/private/secret?token=should-not-log")
+	preflight.Request.Header.Set("Origin", "https://attacker.example")
+	engine.ServeHTTP(context.Background(), preflight)
+	if preflight.Response.StatusCode() != http.StatusNoContent {
+		t.Fatalf("preflight status = %d, want 204", preflight.Response.StatusCode())
+	}
+	got = logs.String()
+	for _, want := range []string{"cors origin rejected", `"origin":"https://attacker.example"`, `"route":"<unmatched>"`} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("preflight rejection log missing %q: %s", want, got)
+		}
+	}
+	if strings.Contains(got, "should-not-log") || strings.Contains(got, "/v1/private/secret") {
+		t.Fatalf("preflight rejection log leaked raw URL: %s", got)
+	}
+
+	// Allowed origins and requests without Origin do not emit rejection logs.
+	logs.Reset()
+	allowed := requestContext(engine, http.MethodGet, "/v1/common/heartbeat")
+	allowed.Request.Header.Set("Origin", "https://panel.example")
+	engine.ServeHTTP(context.Background(), allowed)
+
+	noOrigin := requestContext(engine, http.MethodGet, "/v1/common/heartbeat")
+	engine.ServeHTTP(context.Background(), noOrigin)
+	if got := logs.String(); strings.Contains(got, "cors origin rejected") {
+		t.Fatalf("unexpected rejection log for allowed/empty origin: %s", got)
 	}
 }
