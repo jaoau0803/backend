@@ -113,3 +113,64 @@ func TestRevokedSinceDatesTheRevocation(t *testing.T) {
 		t.Fatalf("RevokedSince() without a store: error = %v, want ErrUnavailable", err)
 	}
 }
+
+type failingDeviceEpochStore struct {
+	*redis.Client
+	getErr error
+}
+
+func (s failingDeviceEpochStore) Get(_ context.Context, _ string) *redis.StringCmd {
+	return redis.NewStringResult("", s.getErr)
+}
+
+func TestValidateDeviceEpochErrorIsolation(t *testing.T) {
+	server, client := newTestClient(t)
+	ctx := context.Background()
+
+	signed, err := Issue(ctx, client, testSecret, 3600, Grant{UserID: 7, LoginType: "device", DeviceID: 9})
+	if err != nil {
+		t.Fatalf("Issue() error = %v", err)
+	}
+	if _, err := Validate(ctx, client, testSecret, signed); err != nil {
+		t.Fatalf("initial Validate() error = %v", err)
+	}
+
+	const deviceEpochKey = "auth:device_epoch:9"
+
+	// Redis transport error during devicesession.Epoch (Get) after MGet succeeds
+	// must be isolated as ErrUnavailable, never ErrDeviceRevoked.
+	transportErr := errors.New("redis read timeout")
+	store := failingDeviceEpochStore{Client: client, getErr: transportErr}
+	if _, err := Validate(ctx, store, testSecret, signed); !errors.Is(err, ErrUnavailable) || errors.Is(err, ErrDeviceRevoked) {
+		t.Fatalf("device epoch transport error: got %v, want ErrUnavailable", err)
+	}
+
+	// Redis transport error during MGet also returns ErrUnavailable.
+	server.SetError("ERR connection lost")
+	if _, err := Validate(ctx, client, testSecret, signed); !errors.Is(err, ErrUnavailable) || errors.Is(err, ErrDeviceRevoked) {
+		t.Fatalf("MGet transport error: got %v, want ErrUnavailable", err)
+	}
+	server.SetError("")
+
+	// Empty generation string returns ErrDeviceRevoked.
+	if err := client.Set(ctx, deviceEpochKey, "", 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Validate(ctx, client, testSecret, signed); !errors.Is(err, ErrDeviceRevoked) {
+		t.Fatalf("empty device generation: got %v, want ErrDeviceRevoked", err)
+	}
+
+	// Missing generation key (redis.Nil) returns ErrDeviceRevoked.
+	server.Del(deviceEpochKey)
+	if _, err := Validate(ctx, client, testSecret, signed); !errors.Is(err, ErrDeviceRevoked) {
+		t.Fatalf("missing device generation: got %v, want ErrDeviceRevoked", err)
+	}
+
+	// Mismatched generation returns ErrDeviceRevoked.
+	if err := client.Set(ctx, deviceEpochKey, "rotated-generation", 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Validate(ctx, client, testSecret, signed); !errors.Is(err, ErrDeviceRevoked) {
+		t.Fatalf("mismatched device generation: got %v, want ErrDeviceRevoked", err)
+	}
+}

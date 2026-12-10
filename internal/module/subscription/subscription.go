@@ -84,6 +84,9 @@ type Service interface {
 
 	// Deliver renders the client configuration for a subscription token.
 	Deliver(ctx context.Context, meta RequestMeta, req *dto.SubscribeRequest) (*dto.SubscribeResponse, error)
+	// ClientManifest builds the authenticated node manifest for a signed-in
+	// user's subscription.
+	ClientManifest(ctx context.Context, req *dto.ClientManifestRequest) (*dto.ClientManifestResponse, error)
 	// IsUserAgentAllowed gates delivery by the configured user-agent allowlist.
 	IsUserAgentAllowed(ctx context.Context, userAgent string) bool
 
@@ -144,6 +147,12 @@ func NewDeliveryLimiter(rds *redis.Client) DeliveryLimiter {
 	return delivery.NewFetchLimiter(rds)
 }
 
+// NewDeliveryManifestLimiter returns the per-user fetch limiter for
+// authenticated client manifests over rds.
+func NewDeliveryManifestLimiter(rds *redis.Client) DeliveryLimiter {
+	return delivery.NewManifestLimiter(rds)
+}
+
 // SubscriptionTransactor re-exports the plan subdomain's transaction port.
 type SubscriptionTransactor = plan.SubscriptionTransactor
 
@@ -167,6 +176,9 @@ type Deps struct {
 	// DeliveryLimiter bounds the subscription fetches per client address
 	// (NewDeliveryLimiter); nil admits every fetch.
 	DeliveryLimiter DeliveryLimiter
+	// ManifestLimiter bounds authenticated client manifest fetches per user
+	// (NewDeliveryManifestLimiter); nil admits every fetch.
+	ManifestLimiter DeliveryLimiter
 
 	// Accounts is the identity port of delivery, administration, lifecycle
 	// and quota use cases: owners, their devices and email bindings, and
@@ -276,14 +288,15 @@ func New(deps Deps) Service {
 			NotifyPlanChanged: deps.NotifyPlanChanged,
 		}),
 		delivery: delivery.NewService(delivery.Deps{
-			Clients:        deps.Clients,
-			Plans:          deps.Plans,
-			UserSubs:       deps.UserSubs,
-			Users:          deps.Accounts,
-			Nodes:          deps.Nodes,
-			Logs:           deps.Logs,
-			ConfigSnapshot: deps.DeliveryConfig,
-			Limiter:        deps.DeliveryLimiter,
+			Clients:         deps.Clients,
+			Plans:           deps.Plans,
+			UserSubs:        deps.UserSubs,
+			Users:           deps.Accounts,
+			Nodes:           deps.Nodes,
+			Logs:            deps.Logs,
+			ConfigSnapshot:  deps.DeliveryConfig,
+			Limiter:         deps.DeliveryLimiter,
+			ManifestLimiter: deps.ManifestLimiter,
 		}),
 		selfSubs: selfsub.NewService(selfsub.Deps{
 			UserSubs:    deps.UserSubs,
@@ -402,6 +415,10 @@ func (s *service) QueryUserSubscribeNodeList(ctx context.Context) (*dto.QueryUse
 
 func (s *service) Deliver(ctx context.Context, meta RequestMeta, req *dto.SubscribeRequest) (*dto.SubscribeResponse, error) {
 	return s.delivery.Deliver(ctx, meta, req)
+}
+
+func (s *service) ClientManifest(ctx context.Context, req *dto.ClientManifestRequest) (*dto.ClientManifestResponse, error) {
+	return s.delivery.ClientManifest(ctx, req)
 }
 
 func (s *service) IsUserAgentAllowed(ctx context.Context, userAgent string) bool {

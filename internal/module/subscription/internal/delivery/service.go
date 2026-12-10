@@ -20,6 +20,9 @@ type Config struct {
 	ProfileUpdateInterval int64
 	ProfileWebPageURL     string
 	UserAgentList         string
+	ProbeURL              string
+	BackupDomains         []string
+	ManifestTTLSec        int64
 }
 
 // Deps declares the subdomain's dependencies; the module facade forwards
@@ -37,6 +40,9 @@ type Deps struct {
 	// Limiter bounds the fetches per client address (NewFetchLimiter); nil
 	// admits every fetch.
 	Limiter FetchLimiter
+	// ManifestLimiter bounds authenticated client manifest fetches per user
+	// (NewManifestLimiter); nil admits every fetch.
+	ManifestLimiter FetchLimiter
 }
 
 // NodeLister is the network read port (the network facade): the enabled

@@ -16,8 +16,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/app/server"
 	appconfig "github.com/perfect-panel/server/internal/config"
+	"github.com/perfect-panel/server/internal/infra/requestctx"
 	"github.com/perfect-panel/server/pkg/xerr"
 )
 
@@ -62,8 +64,8 @@ func TestRegisterHandlers_routeInventory(t *testing.T) {
 	}
 
 	// Then
-	if len(routes) != 253 {
-		t.Fatalf("expected 253 routes, got %d", len(routes))
+	if len(routes) != 254 {
+		t.Fatalf("expected 254 routes, got %d", len(routes))
 	}
 	if !bytes.Equal([]byte(actual.String()), expected) {
 		t.Fatalf("route inventory differs from %s (rerun with -update to accept the change)\nactual:\n%s", routesGolden, actual.String())
@@ -186,7 +188,7 @@ func TestRegisterHandlers_configuredRoutes(t *testing.T) {
 	}{
 		{
 			name:           "empty-fallback",
-			wantRouteCount: 253,
+			wantRouteCount: 254,
 			present:        []string{"/v1/subscribe/config"},
 			absent:         []string{"/"},
 		},
@@ -195,7 +197,7 @@ func TestRegisterHandlers_configuredRoutes(t *testing.T) {
 			subscribe: appconfig.SubscribeConfig{
 				SubscribePath: "/custom/subscribe",
 			},
-			wantRouteCount: 253,
+			wantRouteCount: 254,
 			present:        []string{"/custom/subscribe"},
 			absent:         []string{"/v1/subscribe/config", "/"},
 		},
@@ -204,7 +206,7 @@ func TestRegisterHandlers_configuredRoutes(t *testing.T) {
 			subscribe: appconfig.SubscribeConfig{
 				PanDomain: false,
 			},
-			wantRouteCount: 253,
+			wantRouteCount: 254,
 			present:        []string{"/v1/subscribe/config"},
 			absent:         []string{"/"},
 		},
@@ -213,12 +215,12 @@ func TestRegisterHandlers_configuredRoutes(t *testing.T) {
 			subscribe: appconfig.SubscribeConfig{
 				PanDomain: true,
 			},
-			wantRouteCount: 254,
+			wantRouteCount: 255,
 			present:        []string{"/v1/subscribe/config", "/"},
 		},
 		{
 			name:           "edge-manifest-enabled",
-			wantRouteCount: 254,
+			wantRouteCount: 255,
 			present:        []string{"/v1/subscribe/config", "/api/edge/v1/manifest"},
 		},
 	}
@@ -370,6 +372,112 @@ func TestRegisterHandlers_middlewareContracts(t *testing.T) {
 				}
 				if response.Code != tc.wantCode || response.Msg != tc.wantMsg {
 					t.Fatalf("expected %s envelope (%d, %q), got (%d, %q)", path, tc.wantCode, tc.wantMsg, response.Code, response.Msg)
+				}
+			}
+		})
+	}
+}
+
+func TestClientManifestDeviceGate(t *testing.T) {
+	tests := []struct {
+		name           string
+		device         appconfig.DeviceConfig
+		loginType      string
+		deviceSecure   bool
+		wantNextCalled bool
+		wantCode       uint32
+	}{
+		{
+			name:           "device-disabled-returns-40007-before-bind",
+			device:         appconfig.DeviceConfig{Enable: false},
+			loginType:      "device",
+			deviceSecure:   true,
+			wantNextCalled: false,
+			wantCode:       xerr.SecretIsEmpty,
+		},
+		{
+			name:           "non-device-session-returns-40005-before-bind",
+			device:         appconfig.DeviceConfig{Enable: true, EnableSecurity: false},
+			loginType:      "web",
+			deviceSecure:   false,
+			wantNextCalled: false,
+			wantCode:       xerr.InvalidAccess,
+		},
+		{
+			name:           "empty-login-type-returns-40005",
+			device:         appconfig.DeviceConfig{Enable: true, EnableSecurity: false},
+			loginType:      "",
+			deviceSecure:   false,
+			wantNextCalled: false,
+			wantCode:       xerr.InvalidAccess,
+		},
+		{
+			name:           "security-enabled-without-secure-context-returns-40005",
+			device:         appconfig.DeviceConfig{Enable: true, EnableSecurity: true},
+			loginType:      "device",
+			deviceSecure:   false,
+			wantNextCalled: false,
+			wantCode:       xerr.InvalidAccess,
+		},
+		{
+			name:           "security-disabled-device-session-admitted",
+			device:         appconfig.DeviceConfig{Enable: true, EnableSecurity: false},
+			loginType:      "device",
+			deviceSecure:   false,
+			wantNextCalled: true,
+		},
+		{
+			name:           "security-enabled-secure-device-session-admitted",
+			device:         appconfig.DeviceConfig{Enable: true, EnableSecurity: true},
+			loginType:      "device",
+			deviceSecure:   true,
+			wantNextCalled: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			router := server.Default()
+			nextCalled := false
+			deps := Dependencies{Config: appconfig.Config{Runtime: appconfig.Runtime{Device: tc.device}}}
+			router.POST("/v1/public/user/subscribe/manifest",
+				func(ctx context.Context, c *app.RequestContext) {
+					if tc.loginType != "" {
+						ctx = context.WithValue(ctx, requestctx.LoginType, tc.loginType)
+					}
+					if tc.deviceSecure {
+						ctx = context.WithValue(ctx, requestctx.CtxKeyDeviceSecure, true)
+					}
+					c.Next(ctx)
+				},
+				clientManifestDeviceGate(deps),
+				func(_ context.Context, c *app.RequestContext) {
+					nextCalled = true
+					c.Status(http.StatusOK)
+				},
+			)
+
+			ctx := router.NewContext()
+			ctx.Request.SetRequestURI("/v1/public/user/subscribe/manifest")
+			ctx.Request.Header.SetMethod(http.MethodPost)
+			// Intentionally invalid JSON to verify the gate runs before ShouldBind.
+			ctx.Request.SetBodyString("{invalid-json")
+			ctx.Request.Header.SetContentTypeBytes([]byte("application/json"))
+
+			router.ServeHTTP(context.Background(), ctx)
+
+			if nextCalled != tc.wantNextCalled {
+				t.Fatalf("nextCalled = %v, want %v", nextCalled, tc.wantNextCalled)
+			}
+			if !tc.wantNextCalled {
+				var response struct {
+					Code uint32 `json:"code"`
+				}
+				if err := json.Unmarshal(ctx.Response.Body(), &response); err != nil {
+					t.Fatalf("unmarshal gate response: %v (body=%q)", err, ctx.Response.Body())
+				}
+				if response.Code != tc.wantCode {
+					t.Fatalf("gate code = %d, want %d", response.Code, tc.wantCode)
 				}
 			}
 		})

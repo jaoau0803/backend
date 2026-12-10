@@ -4,11 +4,11 @@
 package render
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/perfect-panel/server/internal/module/network/entity/node"
 	"github.com/perfect-panel/server/pkg/logger"
+	"github.com/perfect-panel/server/pkg/slicesx"
 )
 
 // Adapter collects what a client configuration is rendered from.
@@ -120,7 +120,11 @@ func (adapter *Adapter) Proxies(servers []*node.Node) ([]Proxy, error) {
 				if protocolType == "nowhere" {
 					protocol, err = node.NormalizeProtocolForStorage(protocol)
 					if err != nil {
-						return nil, fmt.Errorf("nowhere node %d configuration: %w", item.Id, err)
+						logger.Errorw("[Adapter] Skip invalid nowhere node",
+							logger.Field("node_id", item.Id),
+							logger.Field("error", err.Error()),
+						)
+						continue
 					}
 					if !protocol.Enable {
 						continue
@@ -152,7 +156,7 @@ func newProxy(item *node.Node, protocol node.Protocol) Proxy {
 		Server:   item.Address,
 		Port:     item.Port,
 		Type:     protocol.Type,
-		Tags:     strings.Split(item.Tags, ","),
+		Tags:     cleanNodeTags(item.Tags),
 		Version:  protocol.Version,
 		Mode:     protocol.Mode,
 		Network:  protocol.Network,
@@ -211,6 +215,14 @@ func newProxy(item *node.Node, protocol node.Protocol) Proxy {
 		CertMode:                protocol.CertMode,
 		CertPinSHA256:           protocol.CertPinSHA256,
 	}
+}
+
+func cleanNodeTags(raw string) []string {
+	parts := strings.Split(raw, ",")
+	for i, part := range parts {
+		parts[i] = strings.TrimSpace(part)
+	}
+	return slicesx.RemoveDuplicateElements(parts...)
 }
 
 func canonicalProtocolType(raw string) string {

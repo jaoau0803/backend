@@ -10696,6 +10696,56 @@
                 }
             }
         },
+        "/v1/public/user/subscribe/manifest": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "user"
+                ],
+                "summary": "Get client node manifest",
+                "parameters": [
+                    {
+                        "description": "Request parameters",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ClientManifestRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/result.ResponseSuccessBean"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.ClientManifestResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/v1/public/user/subscribe_log": {
             "get": {
                 "security": [
@@ -12366,6 +12416,62 @@
                 },
                 "ttl_seconds": {
                     "type": "integer"
+                }
+            }
+        },
+        "dto.ClientManifestRequest": {
+            "type": "object",
+            "required": [
+                "schema_version",
+                "user_subscribe_id"
+            ],
+            "properties": {
+                "app_version": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "core_version": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "platform": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "schema_version": {
+                    "type": "integer"
+                },
+                "user_subscribe_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.ClientManifestResponse": {
+            "type": "object",
+            "properties": {
+                "control_plane": {
+                    "$ref": "#/definitions/dto.ManifestControlPlane"
+                },
+                "nodes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.ManifestNode"
+                    }
+                },
+                "notices": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "routing": {
+                    "$ref": "#/definitions/dto.ManifestRouting"
+                },
+                "schema_version": {
+                    "type": "integer"
+                },
+                "subscription": {
+                    "$ref": "#/definitions/dto.ManifestSubscription"
                 }
             }
         },
@@ -14614,6 +14720,197 @@
                     }
                 },
                 "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.ManifestControlPlane": {
+            "type": "object",
+            "properties": {
+                "backup_domains": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "manifest_ttl_sec": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.ManifestNode": {
+            "type": "object",
+            "properties": {
+                "allow_insecure": {
+                    "type": "boolean"
+                },
+                "alpn": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "cert_pin_sha256": {
+                    "type": "string"
+                },
+                "city": {
+                    "type": "string"
+                },
+                "congestion_controller": {
+                    "type": "string"
+                },
+                "country": {
+                    "type": "string"
+                },
+                "disable_sni": {
+                    "type": "boolean"
+                },
+                "down_mbps": {
+                    "type": "integer"
+                },
+                "fingerprint": {
+                    "type": "string"
+                },
+                "flow": {
+                    "type": "string"
+                },
+                "heartbeat": {
+                    "type": "integer"
+                },
+                "hop_interval": {
+                    "type": "integer"
+                },
+                "hop_ports": {
+                    "type": "string"
+                },
+                "host": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "method": {
+                    "type": "string"
+                },
+                "multiplex": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "obfs": {
+                    "type": "string"
+                },
+                "obfs_password": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "port": {
+                    "type": "integer"
+                },
+                "protocol": {
+                    "type": "string"
+                },
+                "ratio": {
+                    "type": "number"
+                },
+                "reality_public_key": {
+                    "type": "string"
+                },
+                "reality_short_id": {
+                    "type": "string"
+                },
+                "reduce_rtt": {
+                    "type": "boolean"
+                },
+                "security": {
+                    "type": "string"
+                },
+                "server": {
+                    "type": "string"
+                },
+                "server_key": {
+                    "type": "string"
+                },
+                "service_name": {
+                    "type": "string"
+                },
+                "sni": {
+                    "type": "string"
+                },
+                "sort": {
+                    "type": "integer"
+                },
+                "tag_key": {
+                    "type": "string"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "transport": {
+                    "type": "string"
+                },
+                "udp_relay_mode": {
+                    "type": "string"
+                },
+                "uot": {
+                    "type": "boolean"
+                },
+                "uot_version": {
+                    "type": "integer"
+                },
+                "up_mbps": {
+                    "type": "integer"
+                },
+                "user_key": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.ManifestRouting": {
+            "type": "object",
+            "properties": {
+                "default_mode": {
+                    "type": "string"
+                },
+                "probe_url": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.ManifestSubscription": {
+            "type": "object",
+            "properties": {
+                "download": {
+                    "type": "integer"
+                },
+                "expire_time": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "reset_time": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "traffic_total": {
+                    "type": "integer"
+                },
+                "upload": {
+                    "type": "integer"
+                },
+                "uuid": {
                     "type": "string"
                 }
             }

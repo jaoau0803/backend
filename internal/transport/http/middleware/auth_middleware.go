@@ -20,6 +20,7 @@ import (
 	"github.com/perfect-panel/server/pkg/requestmeta"
 	"github.com/perfect-panel/server/pkg/xerr"
 	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
 )
 
 // SessionAccounts resolves the account and device of a session. The
@@ -136,6 +137,9 @@ func AuthenticateRequest(ctx context.Context, deps AuthDeps, token string) (cont
 		if errors.Is(err, usersession.ErrInvalidToken) {
 			return ctx, xerr.Errorf(xerr.ErrorTokenExpire, "token invalid")
 		}
+		if errors.Is(err, usersession.ErrUnavailable) {
+			return ctx, xerr.Wrapf(err, xerr.ERROR, "session store unavailable")
+		}
 		return ctx, xerr.Wrapf(err, xerr.InvalidAccess, "%v", err)
 	}
 	accounts := deps.Accounts
@@ -144,7 +148,13 @@ func AuthenticateRequest(ctx context.Context, deps AuthDeps, token string) (cont
 	}
 	if claims.DeviceID != 0 {
 		device, err := accounts.FindDeviceForAuth(ctx, claims.DeviceID)
-		if err != nil || device == nil || !device.Enabled || device.UserId != claims.UserID {
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ctx, xerr.Errorf(xerr.InvalidAccess, "device is unavailable")
+			}
+			return ctx, xerr.Wrapf(err, xerr.DatabaseQueryError, "find device %d", claims.DeviceID)
+		}
+		if device == nil || !device.Enabled || device.UserId != claims.UserID {
 			return ctx, xerr.Errorf(xerr.InvalidAccess, "device is unavailable")
 		}
 	}

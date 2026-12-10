@@ -175,6 +175,7 @@ func initConfig(c *config.Config) bool {
 		Database:       c.DatabaseConfig(),
 		Redis:          c.Redis,
 		EdgeSubscribe:  c.EdgeSubscribe,
+		ClientManifest: c.ClientManifest,
 		Administrator:  c.Administrator,
 	}
 	fileData, err := yaml.Marshal(newConfig)
