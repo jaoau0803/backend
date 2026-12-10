@@ -1,10 +1,16 @@
 package routes
 
 import (
+	"context"
+
+	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/app/server"
+	"github.com/perfect-panel/server/internal/infra/requestctx"
 	billingPublicUser "github.com/perfect-panel/server/internal/module/billing/transport/http/public/user"
 	identityPublicUser "github.com/perfect-panel/server/internal/module/identity/transport/http/public/user"
 	subscriptionPublicUser "github.com/perfect-panel/server/internal/module/subscription/transport/http/public/user"
+	"github.com/perfect-panel/server/pkg/httpx"
+	"github.com/perfect-panel/server/pkg/xerr"
 )
 
 func registerPublicUserRoutes(router *server.Hertz, deps Dependencies) {
@@ -29,6 +35,7 @@ func registerPublicUserRoutes(router *server.Hertz, deps Dependencies) {
 	publicUserGroupRouter.PUT("/password", identityPublicUser.UpdateUserPasswordHandler(deps.Identity))
 	publicUserGroupRouter.PUT("/rules", identityPublicUser.UpdateUserRulesHandler(deps.Identity))
 	publicUserGroupRouter.GET("/subscribe", subscriptionPublicUser.QueryUserSubscribeHandler(deps.Subscription))
+	publicUserGroupRouter.POST("/subscribe/manifest", clientManifestDeviceGate(deps), subscriptionPublicUser.GetClientManifestHandler(deps.Subscription))
 	publicUserGroupRouter.GET("/subscribe_log", subscriptionPublicUser.GetSubscribeLogHandler(deps.Subscription))
 	publicUserGroupRouter.PUT("/subscribe_note", subscriptionPublicUser.UpdateUserSubscribeNoteHandler(deps.Subscription))
 	publicUserGroupRouter.PUT("/subscribe_token", subscriptionPublicUser.ResetUserSubscribeTokenHandler(deps.Subscription))
@@ -39,4 +46,34 @@ func registerPublicUserRoutes(router *server.Hertz, deps Dependencies) {
 	publicUserGroupRouter.POST("/unsubscribe/pre", subscriptionPublicUser.PreUnsubscribeHandler(deps.Subscription))
 	publicUserGroupRouter.POST("/verify_email", identityPublicUser.VerifyEmailHandler(deps.Identity))
 	publicUserGroupRouter.GET("/withdrawal_log", billingPublicUser.QueryWithdrawalLogHandler(deps.Billing))
+}
+
+// clientManifestDeviceGate enforces device-session and device-transport
+// requirements before request binding on POST /v1/public/user/subscribe/manifest.
+// When Device.Enable is off, it returns SecretIsEmpty (40007) instead of
+// InvalidAccess (40005) so logged-in clients do not wipe their LKG snapshots.
+func clientManifestDeviceGate(deps Dependencies) app.HandlerFunc {
+	return func(ctx context.Context, c *app.RequestContext) {
+		cfg := deps.runtimeConfig().Device
+		if !cfg.Enable {
+			httpx.HttpResult(c, nil, xerr.NewErrCode(xerr.SecretIsEmpty))
+			c.Abort()
+			return
+		}
+		loginType, _ := ctx.Value(requestctx.LoginType).(string)
+		if loginType != "device" {
+			httpx.HttpResult(c, nil, xerr.NewErrCode(xerr.InvalidAccess))
+			c.Abort()
+			return
+		}
+		if cfg.EnableSecurity {
+			secure, _ := ctx.Value(requestctx.CtxKeyDeviceSecure).(bool)
+			if !secure {
+				httpx.HttpResult(c, nil, xerr.NewErrCode(xerr.InvalidAccess))
+				c.Abort()
+				return
+			}
+		}
+		c.Next(ctx)
+	}
 }

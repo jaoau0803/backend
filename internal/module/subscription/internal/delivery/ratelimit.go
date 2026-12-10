@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"github.com/perfect-panel/server/internal/auth/ratelimit"
@@ -22,6 +23,11 @@ const (
 	FetchRateQuota  = 60
 	// fetchRateKeyPrefix keys the per-address counters in Redis.
 	fetchRateKeyPrefix = "subscribe:deliver:ip:"
+
+	ManifestRateWindow = time.Minute
+	ManifestRateQuota  = 60
+	// manifestRateKeyPrefix keys the per-user manifest fetch counters in Redis.
+	manifestRateKeyPrefix = "subscribe:deliver:manifest:uid:"
 )
 
 // FetchLimiter grants a subscription fetch per key and reports the permit
@@ -33,6 +39,12 @@ type FetchLimiter interface {
 // NewFetchLimiter returns the per-address fetch limiter over rds.
 func NewFetchLimiter(rds *redis.Client) FetchLimiter {
 	return ratelimit.NewPeriodLimit(int(FetchRateWindow/time.Second), FetchRateQuota, rds, fetchRateKeyPrefix)
+}
+
+// NewManifestLimiter returns the per-user authenticated manifest fetch limiter
+// over rds.
+func NewManifestLimiter(rds *redis.Client) FetchLimiter {
+	return ratelimit.NewPeriodLimit(int(ManifestRateWindow/time.Second), ManifestRateQuota, rds, manifestRateKeyPrefix)
 }
 
 // admitFetch takes the client address's fetch permit. Without a limiter, or
@@ -52,6 +64,29 @@ func (s *Service) admitFetch(ctx context.Context, clientIP string) error {
 	if state == ratelimit.OverQuota {
 		logger.WithContext(ctx).Infow("[SubscribeLogic] Fetch rate exceeded", logger.Field("client_ip", clientIP))
 		return xerr.Errorf(xerr.TooManyRequests, "too many subscription fetches")
+	}
+	return nil
+}
+
+// admitUserManifestFetch takes the user's manifest fetch permit. Without a
+// limiter, or with a non-positive user id, every fetch is admitted. Redis
+// errors fail open so authenticated clients stay connected during cache
+// outages.
+func (s *Service) admitUserManifestFetch(ctx context.Context, userID int64) error {
+	if s.deps.ManifestLimiter == nil || userID <= 0 {
+		return nil
+	}
+	state, err := s.deps.ManifestLimiter.Take(ctx, strconv.FormatInt(userID, 10))
+	if err != nil {
+		logger.WithContext(ctx).Errorw("[ClientManifest] Manifest rate limiter unavailable; admitting the fetch",
+			logger.Field("user_id", userID),
+			logger.Field("error", err.Error()),
+		)
+		return nil
+	}
+	if state == ratelimit.OverQuota {
+		logger.WithContext(ctx).Infow("[ClientManifest] Manifest fetch rate exceeded", logger.Field("user_id", userID))
+		return xerr.Errorf(xerr.TooManyRequests, "too many manifest fetches")
 	}
 	return nil
 }

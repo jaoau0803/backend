@@ -18,6 +18,9 @@ const (
 	EpochClaim = "DeviceEpoch"
 )
 
+// ErrInvalidGeneration reports an empty or malformed device session generation.
+var ErrInvalidGeneration = errors.New("invalid device session generation")
+
 // Store is the Redis surface the generations use; *redis.Client satisfies it.
 type Store interface {
 	Get(ctx context.Context, key string) *redis.StringCmd
@@ -43,7 +46,7 @@ func Epoch(ctx context.Context, client Store, id int64) (string, error) {
 	}
 	value, err := client.Get(ctx, key(id)).Result()
 	if err == nil && value == "" {
-		return "", errors.New("invalid device session generation")
+		return "", ErrInvalidGeneration
 	}
 	return value, err
 }
@@ -88,7 +91,7 @@ func Binding(claims map[string]any) (id int64, epoch string, err error) {
 	}
 	epoch, ok = epochValue.(string)
 	if !ok || epoch == "" {
-		return 0, "", errors.New("invalid device session generation")
+		return 0, "", ErrInvalidGeneration
 	}
 	return id, epoch, nil
 }

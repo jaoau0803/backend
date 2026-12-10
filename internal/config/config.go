@@ -38,20 +38,21 @@ type Boot struct {
 	TrustedProxies []string `yaml:"TrustedProxies"`
 	// AllowedOrigins lists the browser origins CORS admits, as scheme://host[:port].
 	// Empty keeps the permissive default of reflecting the request's Origin.
-	AllowedOrigins []string            `yaml:"AllowedOrigins"`
-	HTTP           HTTPConfig          `yaml:"HTTP"`
-	GeoIP          GeoIPConfig         `yaml:"GeoIP"`
-	AppLocation    string              `yaml:"AppLocation" default:"Asia/Shanghai"`
-	Transport      TransportConfig     `yaml:"Transport"`
-	TLS            TLS                 `yaml:"TLS"`
-	JwtAuth        JwtAuth             `yaml:"JwtAuth"`
-	Logger         logger.LogConf      `yaml:"Logger"`
-	Trace          trace.Config        `yaml:"Trace"`
-	Database       orm.Config          `yaml:"Database"`
-	MySQL          *orm.Config         `yaml:"MySQL,omitempty"` // Deprecated: use Database.
-	Redis          RedisConfig         `yaml:"Redis"`
-	EdgeSubscribe  EdgeSubscribeConfig `yaml:"EdgeSubscribe"`
-	Administrator  AdministratorConfig `yaml:"Administrator"`
+	AllowedOrigins []string             `yaml:"AllowedOrigins"`
+	HTTP           HTTPConfig           `yaml:"HTTP"`
+	GeoIP          GeoIPConfig          `yaml:"GeoIP"`
+	AppLocation    string               `yaml:"AppLocation" default:"Asia/Shanghai"`
+	Transport      TransportConfig      `yaml:"Transport"`
+	TLS            TLS                  `yaml:"TLS"`
+	JwtAuth        JwtAuth              `yaml:"JwtAuth"`
+	Logger         logger.LogConf       `yaml:"Logger"`
+	Trace          trace.Config         `yaml:"Trace"`
+	Database       orm.Config           `yaml:"Database"`
+	MySQL          *orm.Config          `yaml:"MySQL,omitempty"` // Deprecated: use Database.
+	Redis          RedisConfig          `yaml:"Redis"`
+	EdgeSubscribe  EdgeSubscribeConfig  `yaml:"EdgeSubscribe"`
+	ClientManifest ClientManifestConfig `yaml:"ClientManifest"`
+	Administrator  AdministratorConfig  `yaml:"Administrator"`
 }
 
 // AdministratorConfig names the first administrator, whom the start seeds
@@ -177,6 +178,14 @@ type EdgeSubscribeConfig struct {
 type EdgeSubscribeAccessKey struct {
 	ID     string `yaml:"ID"`
 	Secret string `yaml:"Secret"`
+}
+
+// ClientManifestConfig configures the authenticated client node manifest API
+// consumed by first-party clients.
+type ClientManifestConfig struct {
+	ProbeURL       string   `yaml:"ProbeURL" default:"https://cp.cloudflare.com/generate_204"`
+	BackupDomains  []string `yaml:"BackupDomains"`
+	ManifestTTLSec int64    `yaml:"ManifestTTLSec" default:"900"`
 }
 
 type RegisterConfig struct {
@@ -351,22 +360,23 @@ func (n *NodeOutbound) Marshal() ([]byte, error) {
 }
 
 type File struct {
-	Host           string              `yaml:"Host" default:"0.0.0.0"`
-	Port           int                 `yaml:"Port" default:"8080"`
-	Transport      TransportConfig     `yaml:"Transport"`
-	TLS            TLS                 `yaml:"TLS"`
-	Debug          bool                `yaml:"Debug" default:"false"`
-	TrustedProxies []string            `yaml:"TrustedProxies"`
-	AllowedOrigins []string            `yaml:"AllowedOrigins"`
-	HTTP           HTTPConfig          `yaml:"HTTP"`
-	GeoIP          GeoIPConfig         `yaml:"GeoIP"`
-	JwtAuth        JwtAuth             `yaml:"JwtAuth"`
-	Logger         logger.LogConf      `yaml:"Logger"`
-	Trace          trace.Config        `yaml:"Trace"`
-	Database       orm.Config          `yaml:"Database"`
-	MySQL          *orm.Config         `yaml:"MySQL,omitempty"` // Deprecated: use Database.
-	Redis          RedisConfig         `yaml:"Redis"`
-	EdgeSubscribe  EdgeSubscribeConfig `yaml:"EdgeSubscribe"`
+	Host           string               `yaml:"Host" default:"0.0.0.0"`
+	Port           int                  `yaml:"Port" default:"8080"`
+	Transport      TransportConfig      `yaml:"Transport"`
+	TLS            TLS                  `yaml:"TLS"`
+	Debug          bool                 `yaml:"Debug" default:"false"`
+	TrustedProxies []string             `yaml:"TrustedProxies"`
+	AllowedOrigins []string             `yaml:"AllowedOrigins"`
+	HTTP           HTTPConfig           `yaml:"HTTP"`
+	GeoIP          GeoIPConfig          `yaml:"GeoIP"`
+	JwtAuth        JwtAuth              `yaml:"JwtAuth"`
+	Logger         logger.LogConf       `yaml:"Logger"`
+	Trace          trace.Config         `yaml:"Trace"`
+	Database       orm.Config           `yaml:"Database"`
+	MySQL          *orm.Config          `yaml:"MySQL,omitempty"` // Deprecated: use Database.
+	Redis          RedisConfig          `yaml:"Redis"`
+	EdgeSubscribe  EdgeSubscribeConfig  `yaml:"EdgeSubscribe"`
+	ClientManifest ClientManifestConfig `yaml:"ClientManifest"`
 	// AppLocation survives the installation's rewrite of the file: the new
 	// database's session zone is set from it.
 	AppLocation   string              `yaml:"AppLocation" default:"Asia/Shanghai"`

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -54,7 +55,11 @@ func DeviceMiddleware(configProvider func() config.DeviceConfig, replayStore dev
 			return
 		}
 		if err := DecryptDeviceRequest(ctx, c, cfg.SecuritySecret, replayStore); err != nil {
-			httpx.HttpResult(c, nil, xerr.NewErrCode(xerr.InvalidCiphertext))
+			if errors.Is(err, deviceauth.ErrInvalidEnvelope) {
+				httpx.HttpResult(c, nil, xerr.NewErrCode(xerr.InvalidCiphertext))
+			} else {
+				httpx.HttpResult(c, nil, xerr.Wrapf(err, xerr.ERROR, "decrypt device request"))
+			}
 			c.Abort()
 			return
 		}

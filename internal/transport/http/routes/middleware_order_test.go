@@ -51,11 +51,12 @@ func TestVerificationCodeRoutesAuthenticateBeforeTheDeviceTransport(t *testing.T
 	logtest.Discard(t)
 	headers := map[string]string{"Login-Type": "device", "Authorization": "not-a-session"}
 	for _, path := range []string{"/v1/common/send_code", "/v1/common/send_sms_code"} {
-		// Without a session store the session is refused as unavailable;
-		// either way it is the session, not the transport, that answers.
+		// Without a session store the session is refused as unavailable
+		// (xerr.ERROR); it is the session middleware, not the device
+		// transport, that answers.
 		code, msg := envelopeOf(t, deviceSecurity, path, headers)
-		if code != xerr.InvalidAccess && code != xerr.ErrorTokenExpire {
-			t.Fatalf("%s: envelope = (%d, %q), want the session refused before the device transport", path, code, msg)
+		if code != xerr.ERROR {
+			t.Fatalf("%s: envelope = (%d, %q), want session store unavailable (%d) before the device transport", path, code, msg, xerr.ERROR)
 		}
 		// Without a session the transport is reached.
 		code, msg = envelopeOf(t, deviceSecurity, path, map[string]string{"Login-Type": "device"})

@@ -42,6 +42,7 @@ func newSubscriptionModule(store repository.Store, srv *Application) subscriptio
 		// The per-address fetch limit of subscription delivery shares the
 		// application's Redis with the other rate limits.
 		DeliveryLimiter: subscription.NewDeliveryLimiter(srv.Redis),
+		ManifestLimiter: subscription.NewDeliveryManifestLimiter(srv.Redis),
 		Accounts:        subscriptionAccounts{srv: srv},
 		Traffic:         subscriptionNetworkReads{srv},
 		Orders:          billingOrders{billing: srv.Billing},
@@ -69,6 +70,9 @@ func newSubscriptionModule(store repository.Store, srv *Application) subscriptio
 				ProfileUpdateInterval: current.Subscribe.ProfileUpdateInterval,
 				ProfileWebPageURL:     current.Subscribe.ProfileWebPageURL,
 				UserAgentList:         current.Subscribe.UserAgentList,
+				ProbeURL:              current.ClientManifest.ProbeURL,
+				BackupDomains:         current.ClientManifest.BackupDomains,
+				ManifestTTLSec:        current.ClientManifest.ManifestTTLSec,
 			}
 		},
 	})

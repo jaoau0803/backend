@@ -211,7 +211,13 @@ func Validate(ctx context.Context, client ValidationStore, secret, signed string
 	}
 	if deviceID != 0 {
 		current, err := devicesession.Epoch(ctx, client, deviceID)
-		if err != nil || deviceEpoch != current {
+		if err != nil {
+			if errors.Is(err, redis.Nil) || errors.Is(err, devicesession.ErrInvalidGeneration) {
+				return nil, ErrDeviceRevoked
+			}
+			return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
+		if deviceEpoch != current {
 			return nil, ErrDeviceRevoked
 		}
 	}

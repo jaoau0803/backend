@@ -76,3 +76,20 @@ func TestBindingRejectsLegacyAndMalformedDeviceClaims(t *testing.T) {
 		t.Fatal("binding lost ID precision")
 	}
 }
+
+func TestEpochReturnsErrInvalidGenerationWhenEmpty(t *testing.T) {
+	rdb := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: rdb.Addr(), MaxRetries: -1})
+	t.Cleanup(func() { _ = client.Close() })
+	ctx := context.Background()
+
+	if err := client.Set(ctx, key(1), "", 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Epoch(ctx, client, 1); !errors.Is(err, ErrInvalidGeneration) {
+		t.Fatalf("empty generation: error = %v, want ErrInvalidGeneration", err)
+	}
+	if _, _, err := Binding(map[string]any{IDClaim: "1", EpochClaim: ""}); !errors.Is(err, ErrInvalidGeneration) {
+		t.Fatalf("empty claim generation: error = %v, want ErrInvalidGeneration", err)
+	}
+}

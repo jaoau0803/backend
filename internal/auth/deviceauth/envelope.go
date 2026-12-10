@@ -68,14 +68,26 @@ func (e Envelope) Open(secret, method, path, scope string, now time.Time) (strin
 	return plain, nil
 }
 
+func missingStore(store ReplayStore) bool {
+	if store == nil {
+		return true
+	}
+	rdb, ok := store.(*redis.Client)
+	return ok && rdb == nil
+}
+
 // Consume reserves the nonce across all server instances. Redis errors fail
 // closed; the TTL spans the entire acceptance window including clock skew.
 func (e Envelope) Consume(ctx context.Context, store ReplayStore, secret string) error {
-	if store == nil {
+	if missingStore(store) {
 		return errors.New("device replay store is unavailable")
 	}
 	namespace := sha256.Sum256([]byte(secret))
-	key := "auth:device_nonce:" + hex.EncodeToString(namespace[:]) + ":" + e.Time
+	sig := e.Sign
+	if len(sig) > 16 {
+		sig = sig[:16]
+	}
+	key := "auth:device_nonce:" + hex.EncodeToString(namespace[:]) + ":" + e.Time + ":" + sig
 	// A small margin also covers the inclusive timestamp boundary and Redis
 	// TTL precision; a still-acceptable envelope must not outlive its nonce.
 	ok, err := store.SetNX(ctx, key, "1", MaxAge+FutureSkew+time.Second).Result()
