@@ -33,7 +33,7 @@ require(r"push:[\s\S]*branches:\s*\[master, dev, main\]", "push must run verific
 require(r"if:\s*github\.event_name\s*!=\s*'pull_request'\s*&&\s*github\.ref\s*==\s*'refs/heads/master'", "sync steps must be gated to non-PR master runs")
 
 # The target repository is frontend main checked out under ./frontend.
-require(r"repository:\s*perfect-panel/frontend\b", "workflow must checkout perfect-panel/frontend")
+require(r"repository:\s*(?:perfect-panel|jaoau0803)/frontend\b", "workflow must checkout frontend repository")
 require(r"ref:\s*main\b", "frontend checkout must pin ref: main")
 require(r"path:\s*frontend\b", "frontend checkout must use path: frontend")
 require(r"frontend/docs/public/swagger", "workflow must sync into frontend/docs/public/swagger")

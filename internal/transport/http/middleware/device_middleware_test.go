@@ -15,16 +15,22 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-func makeSignedDeviceBody(t *testing.T, secret, method, path, payload string) []byte {
+const (
+	testDeviceMiddlewareSecret  = "device-middleware-test-secret"
+	testDeviceMiddlewarePath    = "/v1/public/user/subscribe/manifest"
+	testDeviceMiddlewarePayload = `{"user_subscribe_id":1,"schema_version":1}`
+)
+
+func makeSignedDeviceBody(t *testing.T) []byte {
 	t.Helper()
-	data, timestamp, err := deviceauth.Encrypt([]byte(payload), secret)
+	data, timestamp, err := deviceauth.Encrypt([]byte(testDeviceMiddlewarePayload), testDeviceMiddlewareSecret)
 	if err != nil {
 		t.Fatalf("encrypt body: %v", err)
 	}
 	envelope := deviceauth.Envelope{
 		Data: data,
 		Time: timestamp,
-		Sign: deviceauth.Sign(secret, method, path, "body", data, timestamp),
+		Sign: deviceauth.Sign(testDeviceMiddlewareSecret, http.MethodPost, testDeviceMiddlewarePath, "body", data, timestamp),
 	}
 	raw, err := json.Marshal(envelope)
 	if err != nil {
@@ -35,8 +41,8 @@ func makeSignedDeviceBody(t *testing.T, secret, method, path, payload string) []
 
 func TestDeviceMiddlewareReturnsInternalErrorOnReplayStoreFailure(t *testing.T) {
 	const (
-		path   = "/v1/public/user/subscribe/manifest"
-		secret = "device-middleware-test-secret"
+		path   = testDeviceMiddlewarePath
+		secret = testDeviceMiddlewareSecret
 	)
 
 	t.Run("redis SetNX transport error returns ERROR instead of InvalidCiphertext", func(t *testing.T) {
@@ -56,7 +62,7 @@ func TestDeviceMiddlewareReturnsInternalErrorOnReplayStoreFailure(t *testing.T) 
 
 		c := requestContext(engine, http.MethodPost, path)
 		c.Request.Header.Set("Login-Type", "device")
-		c.Request.SetBody(makeSignedDeviceBody(t, secret, http.MethodPost, path, `{"user_subscribe_id":1,"schema_version":1}`))
+		c.Request.SetBody(makeSignedDeviceBody(t))
 		engine.ServeHTTP(context.Background(), c)
 
 		if downstreamRan {
@@ -77,7 +83,7 @@ func TestDeviceMiddlewareReturnsInternalErrorOnReplayStoreFailure(t *testing.T) 
 
 		c := requestContext(engine, http.MethodPost, path)
 		c.Request.Header.Set("Login-Type", "device")
-		c.Request.SetBody(makeSignedDeviceBody(t, secret, http.MethodPost, path, `{"user_subscribe_id":1,"schema_version":1}`))
+		c.Request.SetBody(makeSignedDeviceBody(t))
 		engine.ServeHTTP(context.Background(), c)
 
 		if downstreamRan {
@@ -99,7 +105,7 @@ func TestDeviceMiddlewareReturnsInternalErrorOnReplayStoreFailure(t *testing.T) 
 
 		c := requestContext(engine, http.MethodPost, path)
 		c.Request.Header.Set("Login-Type", "device")
-		c.Request.SetBody(makeSignedDeviceBody(t, secret, http.MethodPost, path, `{"user_subscribe_id":1,"schema_version":1}`))
+		c.Request.SetBody(makeSignedDeviceBody(t))
 		engine.ServeHTTP(context.Background(), c)
 
 		if downstreamRan {
@@ -126,7 +132,7 @@ func TestDeviceMiddlewareReturnsInternalErrorOnReplayStoreFailure(t *testing.T) 
 		assertErrorEnvelope(t, badCtx.Response.Body(), xerr.InvalidCiphertext, "Invalid ciphertext")
 
 		// Valid request succeeds, replay returns InvalidCiphertext (40006)
-		body := makeSignedDeviceBody(t, secret, http.MethodPost, path, `{"user_subscribe_id":1,"schema_version":1}`)
+		body := makeSignedDeviceBody(t)
 		okCtx := requestContext(engine, http.MethodPost, path)
 		okCtx.Request.Header.Set("Login-Type", "device")
 		okCtx.Request.SetBody(body)

@@ -7,6 +7,7 @@ package logtest
 import (
 	"bytes"
 	"io"
+	"sync"
 	"testing"
 
 	"github.com/perfect-panel/server/pkg/logger"
@@ -14,6 +15,7 @@ import (
 
 // Buffer holds the log entries written while it is installed.
 type Buffer struct {
+	mu  sync.Mutex
 	buf *bytes.Buffer
 }
 
@@ -31,8 +33,10 @@ func Discard(t *testing.T) {
 // NewCollector collects every log entry until t ends, then restores the
 // previous output.
 func NewCollector(t *testing.T) *Buffer {
-	var buf bytes.Buffer
-	writer := logger.NewWriter(&buf)
+	b := &Buffer{
+		buf: &bytes.Buffer{},
+	}
+	writer := logger.NewWriter(b)
 	prev := logger.Reset()
 	logger.SetWriter(writer)
 
@@ -40,17 +44,26 @@ func NewCollector(t *testing.T) *Buffer {
 		logger.SetWriter(prev)
 	})
 
-	return &Buffer{
-		buf: &buf,
-	}
+	return b
+}
+
+// Write appends a log entry safely under the buffer mutex.
+func (b *Buffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
 }
 
 // Reset drops the entries collected so far.
 func (b *Buffer) Reset() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.buf.Reset()
 }
 
 // String returns the entries collected so far, one per line.
 func (b *Buffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	return b.buf.String()
 }

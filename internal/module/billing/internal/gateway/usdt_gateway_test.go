@@ -17,7 +17,7 @@ import (
 	"github.com/perfect-panel/server/pkg/xerr"
 )
 
-func newTestUSDTGateway(t *testing.T, handler http.HandlerFunc, now time.Time) (*usdtGateway, *httptest.Server) {
+func newTestUSDTGateway(t *testing.T, handler http.HandlerFunc, now time.Time) *usdtGateway {
 	t.Helper()
 	srv := httptest.NewTLSServer(handler)
 	t.Cleanup(srv.Close)
@@ -49,7 +49,7 @@ func newTestUSDTGateway(t *testing.T, handler http.HandlerFunc, now time.Time) (
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
 	}
-	return ug, srv
+	return ug
 }
 
 func TestUSDTGatewayNormalizeAndOpen(t *testing.T) {
@@ -94,7 +94,7 @@ func TestUSDTGatewayStartPaymentFlows(t *testing.T) {
 	now := time.Unix(1797168000, 0)
 
 	t.Run("fresh order create and claim", func(t *testing.T) {
-		ug, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, r *http.Request) {
+		ug := newTestUSDTGateway(t, func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/api/v1/orders/create" {
 				t.Fatalf("unexpected path %s", r.URL.Path)
 			}
@@ -143,7 +143,7 @@ func TestUSDTGatewayStartPaymentFlows(t *testing.T) {
 	})
 
 	t.Run("non-CNY rejected", func(t *testing.T) {
-		ug, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
+		ug := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
 			t.Fatal("gateway should not be called for non-CNY")
 		}, now)
 		_, err := ug.StartPayment(context.Background(), Checkout{
@@ -156,7 +156,7 @@ func TestUSDTGatewayStartPaymentFlows(t *testing.T) {
 	})
 
 	t.Run("existing tradeNo recovers via query", func(t *testing.T) {
-		ug, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, r *http.Request) {
+		ug := newTestUSDTGateway(t, func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/api/v1/orders/query" {
 				t.Fatalf("expected query path, got %s", r.URL.Path)
 			}
@@ -184,7 +184,7 @@ func TestUSDTGatewayStartPaymentFlows(t *testing.T) {
 	})
 
 	t.Run("remaining TTL under 5m rejected", func(t *testing.T) {
-		ug, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
+		ug := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
 			t.Fatal("should not call create when <5m remains")
 		}, now)
 		_, err := ug.StartPayment(context.Background(), Checkout{
@@ -197,7 +197,7 @@ func TestUSDTGatewayStartPaymentFlows(t *testing.T) {
 	})
 
 	t.Run("amount below minimum drift and claim race recovery", func(t *testing.T) {
-		ug, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
+		ug := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			_, _ = w.Write([]byte(`{"code":"AMOUNT_BELOW_MINIMUM","message":"too small","min_fiat_fen":750,"rate_scaled":75000}`))
 		}, now)
@@ -209,7 +209,7 @@ func TestUSDTGatewayStartPaymentFlows(t *testing.T) {
 			t.Fatalf("expected ErrAmountBelowMinimum, got %v", err)
 		}
 
-		ugRace, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, r *http.Request) {
+		ugRace := newTestUSDTGateway(t, func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/api/v1/orders/create" {
 				_ = json.NewEncoder(w).Encode(usdtgateway.CreateOrderResponse{
 					GatewayOrderID: "gw_loser",
@@ -241,7 +241,7 @@ func TestUSDTGatewayStartPaymentFlows(t *testing.T) {
 
 func TestUSDTGatewayWebhookAndConfirm(t *testing.T) {
 	now := time.Unix(1797168000, 0)
-	ug, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
+	ug := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
 		t.Fatal("ConfirmPayment must be a no-op and never call gateway")
 	}, now)
 
@@ -298,7 +298,7 @@ func TestUSDTGatewayReconcileMatrix(t *testing.T) {
 	}
 
 	t.Run("remote PAID settles even when ByAdmin", func(t *testing.T) {
-		ug, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
+		ug := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
 			_ = json.NewEncoder(w).Encode(usdtgateway.QueryOrderResponse{
 				GatewayOrderID:  "gw_1",
 				MerchantOrderNo: "ORD-REC",
@@ -314,7 +314,7 @@ func TestUSDTGatewayReconcileMatrix(t *testing.T) {
 	})
 
 	t.Run("remote EXPIRED allows close", func(t *testing.T) {
-		ug, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
+		ug := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
 			_ = json.NewEncoder(w).Encode(usdtgateway.QueryOrderResponse{
 				GatewayOrderID:  "gw_1",
 				MerchantOrderNo: "ORD-REC",
@@ -330,7 +330,7 @@ func TestUSDTGatewayReconcileMatrix(t *testing.T) {
 	})
 
 	t.Run("remote PENDING rejects user Explicit but allows ByAdmin", func(t *testing.T) {
-		ug, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
+		ug := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
 			_ = json.NewEncoder(w).Encode(usdtgateway.QueryOrderResponse{
 				GatewayOrderID:  "gw_1",
 				MerchantOrderNo: "ORD-REC",
@@ -349,7 +349,7 @@ func TestUSDTGatewayReconcileMatrix(t *testing.T) {
 	})
 
 	t.Run("remote 404 with empty TradeNo allows close with RequireStableCheckout", func(t *testing.T) {
-		ug, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
+		ug := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"code":"ORDER_NOT_FOUND","message":"missing"}`))
 		}, now)
@@ -360,7 +360,7 @@ func TestUSDTGatewayReconcileMatrix(t *testing.T) {
 	})
 
 	t.Run("remote 404 with claimed TradeNo returns ErrUnconfirmed unless ByAdmin", func(t *testing.T) {
-		ug, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
+		ug := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"code":"ORDER_NOT_FOUND","message":"missing"}`))
 		}, now)
@@ -374,7 +374,7 @@ func TestUSDTGatewayReconcileMatrix(t *testing.T) {
 	})
 
 	t.Run("network error and mismatch honor ByAdmin", func(t *testing.T) {
-		ugErr, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
+		ugErr := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusInternalServerError)
 		}, now)
 		if _, err := ugErr.Reconcile(context.Background(), CloseRequest{Order: baseOrder("gw_1")}); !errors.Is(err, ErrUnconfirmed) {
@@ -384,7 +384,7 @@ func TestUSDTGatewayReconcileMatrix(t *testing.T) {
 			t.Fatalf("expected ByAdmin override on 500, got (%+v, %v)", rec, err)
 		}
 
-		ugMismatch, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
+		ugMismatch := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
 			_ = json.NewEncoder(w).Encode(usdtgateway.QueryOrderResponse{
 				GatewayOrderID:  "gw_1",
 				MerchantOrderNo: "OTHER",
@@ -406,7 +406,7 @@ func TestUSDTGatewayErrorAndRecoveryBranches(t *testing.T) {
 	now := time.Unix(1797168000, 0)
 
 	t.Run("terminal create error SUFFIX_POOL_EXHAUSTED does not fallback query", func(t *testing.T) {
-		ug, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, r *http.Request) {
+		ug := newTestUSDTGateway(t, func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/api/v1/orders/create" {
 				t.Fatalf("unexpected fallback call to %s", r.URL.Path)
 			}
@@ -423,7 +423,7 @@ func TestUSDTGatewayErrorAndRecoveryBranches(t *testing.T) {
 	})
 
 	t.Run("transient create error recovers existing order via query", func(t *testing.T) {
-		ug, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, r *http.Request) {
+		ug := newTestUSDTGateway(t, func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/api/v1/orders/create" {
 				w.WriteHeader(http.StatusBadGateway)
 				return
@@ -464,7 +464,7 @@ func TestUSDTGatewayErrorAndRecoveryBranches(t *testing.T) {
 	})
 
 	t.Run("ParseCallback rejects malformed payload fields", func(t *testing.T) {
-		ug, _ := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {}, now)
+		ug := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {}, now)
 		badPayloads := []usdtgateway.WebhookOrderPaidPayload{
 			{GatewayOrderID: "gw_1", MerchantOrderNo: "", Status: usdtgateway.OrderStatusPaid, FiatAmountFen: 1000, FiatCurrency: "CNY"},
 			{GatewayOrderID: "", MerchantOrderNo: "ORD-1", Status: usdtgateway.OrderStatusPaid, FiatAmountFen: 1000, FiatCurrency: "CNY"},
