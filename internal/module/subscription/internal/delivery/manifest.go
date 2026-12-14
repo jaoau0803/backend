@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	defaultManifestProbeURL = "https://cp.cloudflare.com/generate_204"
+	defaultManifestProbeURL = "http://www.gstatic.com/generate_204"
 	defaultManifestTTLSec   = int64(900)
 	defaultManifestMode     = "rule"
 )

@@ -186,7 +186,7 @@ type EdgeSubscribeAccessKey struct {
 // ClientManifestConfig configures the authenticated client node manifest API
 // consumed by first-party clients.
 type ClientManifestConfig struct {
-	ProbeURL       string   `yaml:"ProbeURL" default:"https://cp.cloudflare.com/generate_204"`
+	ProbeURL       string   `yaml:"ProbeURL" default:"http://www.gstatic.com/generate_204"`
 	BackupDomains  []string `yaml:"BackupDomains"`
 	ManifestTTLSec int64    `yaml:"ManifestTTLSec" default:"900"`
 }
