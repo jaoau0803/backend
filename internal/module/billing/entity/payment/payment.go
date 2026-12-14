@@ -3,8 +3,11 @@
 package payment
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"gorm.io/gorm"
 )
@@ -170,4 +173,64 @@ func (l *EPayConfig) Unmarshal(data []byte) error {
 	type Alias EPayConfig
 	aux := (*Alias)(l)
 	return json.Unmarshal(data, &aux)
+}
+
+// DefaultUSDTGatewayMinAmount is the default local minimum order amount in CNY
+// cents (¥7.00) when USDTGatewayConfig.MinAmount is omitted or empty.
+const DefaultUSDTGatewayMinAmount int64 = 700
+
+type USDTGatewayConfig struct {
+	GatewayURL string `json:"gateway_url"`
+	AppId      string `json:"app_id"`
+	SecretKey  string `json:"secret_key"` //nolint:gosec // G117: administrator-managed gateway credential stored as JSON
+	MinAmount  int64  `json:"min_amount,omitempty"`
+}
+
+func (l *USDTGatewayConfig) Marshal() ([]byte, error) {
+	type Alias USDTGatewayConfig
+	return json.Marshal(&struct { //nolint:gosec // G117: administrator-managed gateway credential stored as JSON
+		*Alias
+	}{
+		Alias: (*Alias)(l),
+	})
+}
+
+func (l *USDTGatewayConfig) Unmarshal(data []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var rawMap map[string]any
+	if err := dec.Decode(&rawMap); err != nil {
+		return err
+	}
+
+	minAmount := DefaultUSDTGatewayMinAmount
+	if rawVal, exists := rawMap["min_amount"]; exists && rawVal != nil {
+		switch v := rawVal.(type) {
+		case string:
+			trimmed := strings.TrimSpace(v)
+			if trimmed != "" {
+				parsed, err := strconv.ParseInt(trimmed, 10, 64)
+				if err != nil {
+					return fmt.Errorf("invalid min_amount %q: %w", v, err)
+				}
+				minAmount = parsed
+			}
+		case json.Number:
+			parsed, err := v.Int64()
+			if err != nil {
+				return fmt.Errorf("invalid min_amount %q: %w", v.String(), err)
+			}
+			minAmount = parsed
+		default:
+			return fmt.Errorf("invalid min_amount type %T", rawVal)
+		}
+	}
+	rawMap["min_amount"] = minAmount
+
+	convertedData, err := json.Marshal(rawMap)
+	if err != nil {
+		return err
+	}
+	type Alias USDTGatewayConfig
+	return json.Unmarshal(convertedData, (*Alias)(l))
 }

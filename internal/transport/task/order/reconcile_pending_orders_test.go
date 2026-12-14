@@ -32,7 +32,9 @@ func (o *closingOrders) CloseOrder(_ context.Context, req *dto.CloseOrderRequest
 // Neither a gateway that cannot confirm the payment nor a failed close stops
 // the scan: those orders stay pending for the next run.
 func TestReconcilePendingOrdersClosesExpiredOrders(t *testing.T) {
-	expired := time.Now().Add(-pendingOrderExpiry - time.Minute)
+	expired := time.Now().Add(-billing.PaymentWindow("") - time.Minute)
+	usdtYoung := time.Now().Add(-20 * time.Minute)
+	usdtExpired := time.Now().Add(-billing.PaymentWindow("usdt_gateway") - time.Minute)
 	orders := &closingOrders{
 		reconcileOrders: reconcileOrders{
 			{Id: 1, OrderNo: "expired", Status: OrderStatusPending, CreatedAt: expired},
@@ -41,6 +43,8 @@ func TestReconcilePendingOrdersClosesExpiredOrders(t *testing.T) {
 			{Id: 4, OrderNo: "failing", Status: OrderStatusPending, CreatedAt: expired},
 			{Id: 5, OrderNo: "paid", Status: OrderStatusPaid, CreatedAt: expired},
 			{Id: 6, OrderNo: "expired-last", Status: OrderStatusPending, CreatedAt: expired},
+			{Id: 7, OrderNo: "usdt-young", Method: "usdt_gateway", Status: OrderStatusPending, CreatedAt: usdtYoung},
+			{Id: 8, OrderNo: "usdt-expired", Method: "usdt_gateway", Status: OrderStatusPending, CreatedAt: usdtExpired},
 		},
 		failures: map[string]error{"unconfirmed": billing.ErrGatewayUnconfirmed, "failing": errors.New("gateway unavailable")},
 	}
@@ -48,14 +52,14 @@ func TestReconcilePendingOrdersClosesExpiredOrders(t *testing.T) {
 	if err := (&ReconcilePendingOrdersHandler{orders: orders}).ProcessTask(context.Background(), nil); err != nil {
 		t.Fatalf("ProcessTask: %v", err)
 	}
-	if want := []string{"expired", "unconfirmed", "failing", "expired-last"}; !slices.Equal(orders.closed, want) {
+	if want := []string{"expired", "unconfirmed", "failing", "expired-last", "usdt-expired"}; !slices.Equal(orders.closed, want) {
 		t.Fatalf("closed %v, want %v", orders.closed, want)
 	}
 }
 
 func TestReconcilePendingOrdersMultipleBatches(t *testing.T) {
 	n := 3 * pendingOrderReconcileBatchSize / 2
-	expired := time.Now().Add(-pendingOrderExpiry - time.Minute)
+	expired := time.Now().Add(-billing.PaymentWindow("") - time.Minute)
 	orders := &closingOrders{reconcileOrders: make(reconcileOrders, 0, n)}
 	for i := int64(1); i <= int64(n); i++ {
 		orders.reconcileOrders = append(orders.reconcileOrders, &orderEntity.Order{

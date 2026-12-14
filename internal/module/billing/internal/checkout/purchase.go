@@ -105,6 +105,9 @@ func (s *Service) Purchase(ctx context.Context, req *dto.PurchaseOrderRequest) (
 		if err := orderAmountWithinLimit(orderInfo.Amount); err != nil {
 			return err
 		}
+		if err := ValidateMethodOrderAmount(terms.Method, orderInfo.Amount, s.systemCurrency()); err != nil {
+			return err
+		}
 		if err := ReserveCoupon(ctx, tx, orderInfo); err != nil {
 			return err
 		}
@@ -128,7 +131,7 @@ func (s *Service) Purchase(ctx context.Context, req *dto.PurchaseOrderRequest) (
 		}
 		return nil, xerr.Wrapf(err, xerr.ERROR, "reserve inventory")
 	}
-	s.enqueueDeferredClose(ctx, "[Purchase]", orderInfo.OrderNo)
+	s.enqueueDeferredClose(ctx, "[Purchase]", orderInfo.OrderNo, orderInfo.Method)
 	return &dto.PurchaseOrderResponse{OrderNo: orderInfo.OrderNo}, nil
 }
 

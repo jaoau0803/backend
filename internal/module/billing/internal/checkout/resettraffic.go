@@ -79,6 +79,9 @@ func (s *Service) ResetTraffic(ctx context.Context, req *dto.ResetTrafficOrderRe
 		if err := orderAmountWithinLimit(orderInfo.Amount); err != nil {
 			return err
 		}
+		if err := ValidateMethodOrderAmount(method, orderInfo.Amount, s.systemCurrency()); err != nil {
+			return err
+		}
 		if err := spendGift(ctx, tx, wallet, orderInfo, ledger.RemarkResetTrafficDeduction); err != nil {
 			return err
 		}
@@ -87,6 +90,6 @@ func (s *Service) ResetTraffic(ctx context.Context, req *dto.ResetTrafficOrderRe
 	if err != nil {
 		return nil, xerr.Wrapf(err, xerr.DatabaseInsertError, "create reset traffic order")
 	}
-	s.enqueueDeferredClose(ctx, "[ResetTraffic]", orderInfo.OrderNo)
+	s.enqueueDeferredClose(ctx, "[ResetTraffic]", orderInfo.OrderNo, orderInfo.Method)
 	return &dto.ResetTrafficOrderResponse{OrderNo: orderInfo.OrderNo}, nil
 }

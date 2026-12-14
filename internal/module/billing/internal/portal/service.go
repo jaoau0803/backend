@@ -132,7 +132,7 @@ type UserCache interface {
 // new guest order and the activation of a balance-paid order.
 type OrderQueue interface {
 	EnqueueActivation(ctx context.Context, orderNo string) error
-	EnqueueDeferredClose(ctx context.Context, orderNo string) error
+	EnqueueDeferredClose(ctx context.Context, orderNo string, delay time.Duration) error
 }
 
 type Inventory interface {

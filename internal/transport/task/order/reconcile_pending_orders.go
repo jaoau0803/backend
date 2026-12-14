@@ -3,7 +3,6 @@ package order
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/hibiken/asynq"
 	"github.com/perfect-panel/server/internal/module/billing"
@@ -14,7 +13,6 @@ import (
 
 const (
 	pendingOrderReconcileBatchSize = 500
-	pendingOrderExpiry             = 15 * time.Minute
 )
 
 // pendingOrderCloser is billing as the pending-order reconciler uses it: the
@@ -40,7 +38,7 @@ func NewReconcilePendingOrdersHandler(deps Dependencies) *ReconcilePendingOrders
 func (h *ReconcilePendingOrdersHandler) ProcessTask(ctx context.Context, _ *asynq.Task) error {
 	var afterID int64
 	var unconfirmed int
-	cutoff := timeutil.Now().Add(-pendingOrderExpiry)
+	now := timeutil.Now()
 	for {
 		orders, err := h.orders.OrdersByStatusAfter(ctx, OrderStatusPending, afterID, pendingOrderReconcileBatchSize)
 		if err != nil {
@@ -48,6 +46,7 @@ func (h *ReconcilePendingOrdersHandler) ProcessTask(ctx context.Context, _ *asyn
 		}
 		for _, orderInfo := range orders {
 			afterID = orderInfo.Id
+			cutoff := now.Add(-billing.PaymentWindow(orderInfo.Method))
 			if orderInfo.CreatedAt.After(cutoff) {
 				continue
 			}

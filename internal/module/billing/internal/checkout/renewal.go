@@ -87,6 +87,9 @@ func (s *Service) Renewal(ctx context.Context, req *dto.RenewalOrderRequest) (*d
 		if err := orderAmountWithinLimit(orderInfo.Amount); err != nil {
 			return err
 		}
+		if err := ValidateMethodOrderAmount(terms.Method, orderInfo.Amount, s.systemCurrency()); err != nil {
+			return err
+		}
 		if err := ReserveCoupon(ctx, tx, orderInfo); err != nil {
 			return err
 		}
@@ -98,6 +101,6 @@ func (s *Service) Renewal(ctx context.Context, req *dto.RenewalOrderRequest) (*d
 	if err != nil {
 		return nil, xerr.Wrapf(err, xerr.DatabaseInsertError, "create renewal order")
 	}
-	s.enqueueDeferredClose(ctx, "[Renewal]", orderInfo.OrderNo)
+	s.enqueueDeferredClose(ctx, "[Renewal]", orderInfo.OrderNo, orderInfo.Method)
 	return &dto.RenewalOrderResponse{OrderNo: orderInfo.OrderNo}, nil
 }

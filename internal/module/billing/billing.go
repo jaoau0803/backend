@@ -78,7 +78,7 @@ type Service interface {
 	PortalPrePurchase(ctx context.Context, req *dto.PrePurchaseOrderRequest) (*dto.PrePurchaseOrderResponse, error)
 	PortalCheckout(ctx context.Context, req *dto.CheckoutOrderRequest) (*dto.CheckoutOrderResponse, error)
 	QueryPurchaseOrder(ctx context.Context, req *dto.QueryPurchaseOrderRequest) (*dto.QueryPurchaseOrderResponse, error)
-	GetAvailablePaymentMethods(ctx context.Context) (*dto.GetAvailablePaymentMethodsResponse, error)
+	GetAvailablePaymentMethods(ctx context.Context, scene string) (*dto.GetAvailablePaymentMethodsResponse, error)
 	GetPortalSubscription(ctx context.Context, req *dto.GetSubscriptionRequest) (*dto.GetSubscriptionResponse, error)
 	// IssuePortalSession exchanges a completed guest purchase for a normal
 	// authenticated session.
@@ -238,6 +238,12 @@ const CloseOrderTimeMinutes = checkout.CloseOrderTimeMinutes
 // the gateways, so reports and notifications show what was charged.
 func FormatAmount(minor int64) string { return payment.FormatAmount(minor) }
 
+// PaymentWindow returns the payment expiry window of a pending order for
+// platform (30m for USDTGateway, 15m for all other platforms).
+func PaymentWindow(platform string) time.Duration {
+	return payment.PaymentWindow(payment.ParsePlatform(platform))
+}
+
 // PlanReader re-exports the checkout subdomain's port onto the subscription
 // domain's plan catalogue.
 type PlanReader = checkout.PlanReader
@@ -295,7 +301,7 @@ type PaidOrderDependencies = activation.WorkflowDeps
 // deferred close fires after the pending order's payment window expires.
 type OrderQueue interface {
 	EnqueueActivation(ctx context.Context, orderNo string) error
-	EnqueueDeferredClose(ctx context.Context, orderNo string) error
+	EnqueueDeferredClose(ctx context.Context, orderNo string, delay time.Duration) error
 }
 
 // OrderEventStore is the durable order-event table: the event streams replay
@@ -332,6 +338,9 @@ type Deps struct {
 	// CurrencyUnit is the site currency used for gateway verification;
 	// runtime-mutable, read per request.
 	CurrencyUnit func() string
+	// AllowPrivatePaymentHosts permits outbound gateway clients (such as
+	// USDTGateway) to dial private/loopback VPC hosts.
+	AllowPrivatePaymentHosts bool
 
 	// InvitePolicy snapshots the runtime-mutable site-wide referral
 	// fallback for the commission stage; UserProfiles resolves referral
@@ -388,7 +397,7 @@ func NewRepoBuilder() repository.BillingBuilder {
 }
 
 func New(deps Deps) Service {
-	gateways := gateway.NewRegistry()
+	gateways := gateway.NewRegistry(gateway.WithAllowPrivatePaymentHosts(deps.AllowPrivatePaymentHosts))
 	checkoutSvc := checkout.NewService(checkout.Deps{
 		Orders:       deps.Orders,
 		Coupons:      deps.Coupons,
@@ -604,8 +613,8 @@ func (s *service) QueryPurchaseOrder(ctx context.Context, req *dto.QueryPurchase
 	return s.portal.QueryPurchaseOrder(ctx, req)
 }
 
-func (s *service) GetAvailablePaymentMethods(ctx context.Context) (*dto.GetAvailablePaymentMethodsResponse, error) {
-	return s.portal.GetAvailablePaymentMethods(ctx)
+func (s *service) GetAvailablePaymentMethods(ctx context.Context, scene string) (*dto.GetAvailablePaymentMethodsResponse, error) {
+	return s.portal.GetAvailablePaymentMethods(ctx, scene)
 }
 
 func (s *service) GetPortalSubscription(ctx context.Context, req *dto.GetSubscriptionRequest) (*dto.GetSubscriptionResponse, error) {
@@ -797,7 +806,7 @@ func unmatchedPaymentLog(logs repository.LogRepo) callbacks.UnmatchedPaymentLog 
 // becoming a password oracle. A legitimate guest replays a handful of times
 // while the page reloads; an office behind one address a few dozen.
 const (
-	guestReplayPeriod   = order.PaymentWindow
+	guestReplayPeriod   = 30 * time.Minute
 	guestReplaysPerKey  = 20
 	guestReplaysPerIP   = 60
 	guestReplayKeySpace = "billing:v2:guest-replay:key:"

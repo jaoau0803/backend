@@ -9,6 +9,7 @@ import (
 	"github.com/perfect-panel/server/internal/infra/mapping"
 	dto "github.com/perfect-panel/server/internal/module/billing/contract"
 	"github.com/perfect-panel/server/internal/module/billing/entity/order"
+	paymentpkg "github.com/perfect-panel/server/internal/module/billing/internal/payment"
 	"github.com/perfect-panel/server/internal/module/identity/entity/user"
 	subscribeEntity "github.com/perfect-panel/server/internal/module/subscription/entity/subscribe"
 	"github.com/perfect-panel/server/pkg/logger"
@@ -77,6 +78,7 @@ func (s *Service) orderDetail(ctx context.Context, orderInfo *order.Details, pla
 		return dto.OrderDetail{}, err
 	}
 	detail.Commission = 0
+	detail.ExpiresAt = orderInfo.CreatedAt.Add(paymentpkg.PaymentWindow(paymentpkg.ParsePlatform(orderInfo.Method))).UnixMilli()
 	return detail, nil
 }
 

@@ -68,15 +68,17 @@ type PaymentConfig struct {
 }
 
 type PaymentMethod struct {
-	Id          int64  `json:"id"`
-	Name        string `json:"name"`
-	Platform    string `json:"platform"`
-	Description string `json:"description"`
-	Icon        string `json:"icon"`
-	FeeMode     uint   `json:"fee_mode"`
-	FeePercent  int64  `json:"fee_percent"`
-	FeeAmount   int64  `json:"fee_amount"`
-	Sort        int64  `json:"sort"`
+	Id               int64  `json:"id"`
+	Name             string `json:"name"`
+	Platform         string `json:"platform"`
+	Description      string `json:"description"`
+	Icon             string `json:"icon"`
+	FeeMode          uint   `json:"fee_mode"`
+	FeePercent       int64  `json:"fee_percent"`
+	FeeAmount        int64  `json:"fee_amount"`
+	Sort             int64  `json:"sort"`
+	DisallowRecharge bool   `json:"disallow_recharge"`
+	MinAmount        int64  `json:"min_amount"`
 }
 
 type PaymentMethodDetail struct {

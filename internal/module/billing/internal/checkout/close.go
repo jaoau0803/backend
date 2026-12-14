@@ -101,7 +101,7 @@ func (s *Service) closeOrderOnce(ctx context.Context, orderNo string, actor clos
 		}
 		return false, nil
 	}
-	verdict, err := s.reconcileGateway(ctx, orderInfo, actor.explicit())
+	verdict, err := s.reconcileGateway(ctx, orderInfo, actor.explicit(), actor.kind == closeByAdmin)
 	if err != nil {
 		return false, err
 	}
@@ -128,7 +128,7 @@ func (s *Service) closeOrderOnce(ctx context.Context, orderNo string, actor clos
 // reconcileGateway asks the order's gateway whether the pending order may
 // close, so closing locally cannot leave an active provider checkout able to
 // charge the buyer after stock and coupons have been released.
-func (s *Service) reconcileGateway(ctx context.Context, orderInfo *order.Order, explicit bool) (gateway.Reconciliation, error) {
+func (s *Service) reconcileGateway(ctx context.Context, orderInfo *order.Order, explicit, byAdmin bool) (gateway.Reconciliation, error) {
 	if !s.deps.Gateways.Handles(orderInfo.Method) {
 		return gateway.Reconciliation{}, nil
 	}
@@ -147,7 +147,7 @@ func (s *Service) reconcileGateway(ctx context.Context, orderInfo *order.Order, 
 		return gateway.Reconciliation{}, xerr.Wrapf(err, xerr.ERROR, "open payment gateway of order %s", orderInfo.OrderNo)
 	}
 	return gw.Reconcile(ctx, gateway.CloseRequest{
-		Order: orderInfo, Explicit: explicit, SystemCurrency: s.systemCurrency(),
+		Order: orderInfo, Explicit: explicit, ByAdmin: byAdmin, SystemCurrency: s.systemCurrency(),
 	})
 }
 

@@ -6,6 +6,7 @@ import (
 	"github.com/perfect-panel/server/internal/infra/mapping"
 	dto "github.com/perfect-panel/server/internal/module/billing/contract"
 	"github.com/perfect-panel/server/internal/module/billing/entity/order"
+	paymentpkg "github.com/perfect-panel/server/internal/module/billing/internal/payment"
 	"github.com/perfect-panel/server/internal/module/identity/entity/user"
 	"github.com/perfect-panel/server/pkg/xerr"
 )
@@ -54,6 +55,7 @@ func (s *Service) QueryPurchaseOrder(ctx context.Context, req *dto.QueryPurchase
 		Payment:        paymentInfo,
 		Status:         orderInfo.Status,
 		CreatedAt:      orderInfo.CreatedAt.UnixMilli(),
+		ExpiresAt:      orderInfo.CreatedAt.Add(paymentpkg.PaymentWindow(paymentpkg.ParsePlatform(orderInfo.Method))).UnixMilli(),
 		Token:          token,
 	}, nil
 }

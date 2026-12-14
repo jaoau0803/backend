@@ -19,12 +19,13 @@ var _ dto.GetAvailablePaymentMethodsResponse
 // @Summary Get available payment methods
 // @Tags user
 // @Produce json
+// @Param scene query string false "Payment scene (e.g. recharge, purchase)"
 // @Success 200 {object} httpx.ResponseSuccessBean{data=dto.GetAvailablePaymentMethodsResponse}
 // @Router /v1/public/portal/payment-method [get]
 func GetAvailablePaymentMethodsHandler(service billing.Service) app.HandlerFunc {
 	return func(c context.Context, ctx *app.RequestContext) {
-
-		resp, err := service.GetAvailablePaymentMethods(c)
+		scene := string(ctx.QueryArgs().Peek("scene"))
+		resp, err := service.GetAvailablePaymentMethods(c, scene)
 		httpx.HttpResult(ctx, resp, err)
 	}
 }

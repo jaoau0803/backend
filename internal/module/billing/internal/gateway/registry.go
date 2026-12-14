@@ -13,9 +13,10 @@ import (
 // Registry opens the gateway of a payment method from its configuration. It
 // is the only place that knows which platform maps to which protocol.
 type Registry struct {
-	httpClient       *http.Client
-	stripeBackends   *stripeSDK.Backends
-	cryptomusBaseURL string
+	httpClient               *http.Client
+	stripeBackends           *stripeSDK.Backends
+	cryptomusBaseURL         string
+	allowPrivatePaymentHosts bool
 }
 
 // Option configures a Registry.
@@ -41,6 +42,12 @@ func WithCryptomusBaseURL(baseURL string) Option {
 	return func(r *Registry) { r.cryptomusBaseURL = baseURL }
 }
 
+// WithAllowPrivatePaymentHosts controls whether outbound payment gateway
+// requests (such as USDTGateway) may dial private/loopback VPC addresses.
+func WithAllowPrivatePaymentHosts(allow bool) Option {
+	return func(r *Registry) { r.allowPrivatePaymentHosts = allow }
+}
+
 // NewRegistry builds a registry of the supported gateways.
 func NewRegistry(opts ...Option) *Registry {
 	r := &Registry{}
@@ -60,10 +67,11 @@ type platformSpec struct {
 }
 
 var platforms = map[payment.Platform]platformSpec{
-	payment.EPay:      {open: openEPay, normalize: normalizeEPay, style: CallbackStyle{UniqueParams: true, TextReply: true, TextFailure: true}},
-	payment.AlipayF2F: {open: openAlipay, normalize: normalizeAlipay, style: CallbackStyle{TextReply: true}},
-	payment.Stripe:    {open: openStripe, normalize: normalizeStripe, style: CallbackStyle{Body: true, StatusFailure: true}},
-	payment.Cryptomus: {open: openCryptomus, normalize: normalizeCryptomus, style: CallbackStyle{Body: true, TextReply: true, TextFailure: true}},
+	payment.EPay:        {open: openEPay, normalize: normalizeEPay, style: CallbackStyle{UniqueParams: true, TextReply: true, TextFailure: true}},
+	payment.AlipayF2F:   {open: openAlipay, normalize: normalizeAlipay, style: CallbackStyle{TextReply: true}},
+	payment.Stripe:      {open: openStripe, normalize: normalizeStripe, style: CallbackStyle{Body: true, StatusFailure: true}},
+	payment.Cryptomus:   {open: openCryptomus, normalize: normalizeCryptomus, style: CallbackStyle{Body: true, TextReply: true, TextFailure: true}},
+	payment.USDTGateway: {open: openUSDTGateway, normalize: normalizeUSDTGateway, style: CallbackStyle{Body: true, StatusFailure: true}},
 }
 
 // Handles reports whether orders of platform are paid through a gateway.

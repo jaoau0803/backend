@@ -5,6 +5,8 @@ package checkout
 
 import (
 	"context"
+	"strings"
+	"time"
 
 	"github.com/perfect-panel/server/internal/module/billing/entity/coupon"
 	orderEntity "github.com/perfect-panel/server/internal/module/billing/entity/order"
@@ -13,6 +15,7 @@ import (
 	"github.com/perfect-panel/server/internal/module/billing/internal/gateway"
 	"github.com/perfect-panel/server/internal/module/billing/internal/ledger"
 	"github.com/perfect-panel/server/internal/module/billing/internal/orderaudit"
+	"github.com/perfect-panel/server/internal/module/billing/internal/payment"
 	"github.com/perfect-panel/server/internal/module/billing/internal/pricing"
 	"github.com/perfect-panel/server/internal/module/billing/internal/settle"
 	"github.com/perfect-panel/server/internal/module/identity/entity/user"
@@ -78,7 +81,7 @@ type Transactor interface {
 // OrderQueue mirrors the facade's order queue port.
 type OrderQueue interface {
 	EnqueueActivation(ctx context.Context, orderNo string) error
-	EnqueueDeferredClose(ctx context.Context, orderNo string) error
+	EnqueueDeferredClose(ctx context.Context, orderNo string, delay time.Duration) error
 }
 
 type Inventory interface {
@@ -294,10 +297,35 @@ func orderAmountWithinLimit(amount int64) error {
 	return nil
 }
 
+// ValidateMethodOrderAmount enforces platform-specific currency and minimum
+// payable amount rules after quoting. Zero-amount orders are settled free
+// without reaching any gateway.
+func ValidateMethodOrderAmount(method *paymentEntity.Payment, amount int64, currencyUnit string) error {
+	if method == nil || amount <= 0 {
+		return nil
+	}
+	if payment.ParsePlatform(method.Platform) != payment.USDTGateway {
+		return nil
+	}
+	if currencyUnit != "" && !strings.EqualFold(currencyUnit, "CNY") {
+		return xerr.Errorf(xerr.PaymentCurrencyMustBeCNY, "USDT gateway only supports CNY sites")
+	}
+	minAmount := paymentEntity.DefaultUSDTGatewayMinAmount
+	var cfg paymentEntity.USDTGatewayConfig
+	if err := cfg.Unmarshal([]byte(method.Config)); err == nil && cfg.MinAmount > 0 {
+		minAmount = cfg.MinAmount
+	}
+	if amount < minAmount {
+		return xerr.Errorf(xerr.PaymentAmountBelowMinimum, "order amount %d is below minimum %d", amount, minAmount)
+	}
+	return nil
+}
+
 // enqueueDeferredClose schedules the pending order's expiry close. Failures
 // are logged, not fatal: the pending-order reconciler re-drives expiry.
-func (s *Service) enqueueDeferredClose(ctx context.Context, tag, orderNo string) {
-	if err := s.deps.Queue.EnqueueDeferredClose(ctx, orderNo); err != nil {
+func (s *Service) enqueueDeferredClose(ctx context.Context, tag, orderNo, platform string) {
+	delay := payment.PaymentWindow(payment.ParsePlatform(platform))
+	if err := s.deps.Queue.EnqueueDeferredClose(ctx, orderNo, delay); err != nil {
 		logger.WithContext(ctx).Errorw(tag+" Enqueue task error", logger.Field("error", err.Error()), logger.Field("orderNo", orderNo))
 	} else {
 		logger.WithContext(ctx).Infow(tag+" Enqueue task success", logger.Field("orderNo", orderNo))

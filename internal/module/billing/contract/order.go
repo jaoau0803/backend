@@ -8,6 +8,7 @@ type CheckoutOrderRequest struct {
 	OrderNo       string `json:"orderNo"`
 	CheckoutToken string `json:"checkout_token,omitempty"`
 	ReturnUrl     string `json:"returnUrl,omitempty"`
+	Lang          string `json:"lang,omitempty"`
 }
 
 type CheckoutOrderResponse struct {
@@ -114,6 +115,7 @@ type OrderDetail struct {
 	Subscribe       BillingSubscribeSnapshot `json:"subscribe"`
 	CreatedAt       int64                    `json:"created_at"`
 	UpdatedAt       int64                    `json:"updated_at"`
+	ExpiresAt       int64                    `json:"expires_at"`
 }
 
 // PortalPurchaseRequest creates a guest order. AuthType is email or mobile; a
@@ -205,6 +207,7 @@ type QueryPurchaseOrderResponse struct {
 	Payment        PaymentMethod            `json:"payment"`
 	Status         uint8                    `json:"status"`
 	CreatedAt      int64                    `json:"created_at"`
+	ExpiresAt      int64                    `json:"expires_at"`
 	Token          string                   `json:"token,omitempty"`
 }
 

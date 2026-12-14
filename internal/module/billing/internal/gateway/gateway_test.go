@@ -146,10 +146,11 @@ func TestChargeForConvertsOnlyWhenTheGatewayCollectsAnotherCurrency(t *testing.T
 func TestRegistryDescribesThePlatforms(t *testing.T) {
 	registry := NewRegistry()
 	for platform, want := range map[string]CallbackStyle{
-		"EPay":      {UniqueParams: true, TextReply: true, TextFailure: true},
-		"AlipayF2F": {TextReply: true},
-		"Stripe":    {Body: true, StatusFailure: true},
-		"Cryptomus": {Body: true, TextReply: true, TextFailure: true},
+		"EPay":         {UniqueParams: true, TextReply: true, TextFailure: true},
+		"AlipayF2F":    {TextReply: true},
+		"Stripe":       {Body: true, StatusFailure: true},
+		"Cryptomus":    {Body: true, TextReply: true, TextFailure: true},
+		"usdt_gateway": {Body: true, StatusFailure: true},
 	} {
 		style, ok := registry.CallbackStyle(platform)
 		if !ok || style != want || !registry.Handles(platform) {
@@ -167,7 +168,7 @@ func TestRegistryDescribesThePlatforms(t *testing.T) {
 	// Every gateway records the payment expectation before it creates the
 	// payment, so a close of an order whose checkout "never started" must
 	// find it still not started when it commits, whatever the platform.
-	for _, platform := range []string{"EPay", "AlipayF2F", "Stripe", "Cryptomus"} {
+	for _, platform := range []string{"EPay", "AlipayF2F", "Stripe", "Cryptomus", "usdt_gateway"} {
 		if !registry.CloseWithoutCheckout(platform).RequireStableCheckout {
 			t.Fatalf("%s: a close before the checkout started does not require a stable checkout", platform)
 		}
@@ -177,10 +178,11 @@ func TestRegistryDescribesThePlatforms(t *testing.T) {
 func TestRegistryValidatesConfigurations(t *testing.T) {
 	registry := NewRegistry()
 	valid := map[string]any{
-		"EPay":      map[string]any{"pid": "1", "url": "https://pay.example", "key": "k", "type": "alipay"},
-		"Stripe":    map[string]any{"secret_key": "sk", "public_key": "pk", "webhook_secret": "wh", "payment": "card"},
-		"AlipayF2F": map[string]any{"app_id": "app", "private_key": "pk", "public_key": "pub", "sandbox": "true"},
-		"Cryptomus": map[string]any{"merchant_id": " m ", "api_key": " k "},
+		"EPay":         map[string]any{"pid": "1", "url": "https://pay.example", "key": "k", "type": "alipay"},
+		"Stripe":       map[string]any{"secret_key": "sk", "public_key": "pk", "webhook_secret": "wh", "payment": "card"},
+		"AlipayF2F":    map[string]any{"app_id": "app", "private_key": "pk", "public_key": "pub", "sandbox": "true"},
+		"Cryptomus":    map[string]any{"merchant_id": " m ", "api_key": " k "},
+		"usdt_gateway": map[string]any{"gateway_url": " https://usdt.example.com/ ", "app_id": " ppanel_prod ", "secret_key": " s3cr3t ", "min_amount": ""},
 	}
 	for platform, config := range valid {
 		if normalized, err := registry.NormalizeConfig(platform, config); err != nil || normalized == "" {
@@ -197,9 +199,10 @@ func TestRegistryValidatesConfigurations(t *testing.T) {
 		t.Fatal("a malformed configuration must be rejected")
 	}
 	for platform, config := range map[string]string{
-		"EPay":      `{"pid":"","url":"https://pay.example","key":"k"}`,
-		"Cryptomus": `{"merchant_id":"m"}`,
-		"AlipayF2F": `{"app_id":"app","private_key":"not a key"}`,
+		"EPay":         `{"pid":"","url":"https://pay.example","key":"k"}`,
+		"Cryptomus":    `{"merchant_id":"m"}`,
+		"AlipayF2F":    `{"app_id":"app","private_key":"not a key"}`,
+		"usdt_gateway": `{"gateway_url":"http://insecure.example.com","app_id":"a","secret_key":"k"}`,
 	} {
 		if _, err := registry.Open(&payment.Payment{Platform: platform, Config: config}); err == nil {
 			t.Fatalf("%s: an unusable configuration opened a gateway", platform)
@@ -228,10 +231,11 @@ func alipayTestConfig(t *testing.T) string {
 // creates the payment, so the snapshot the verdict was made on may be stale.
 func TestReconcileWithoutCheckoutRequiresStableCheckoutForEveryGateway(t *testing.T) {
 	for platform, config := range map[string]string{
-		"Cryptomus": `{"merchant_id":"m","api_key":"k"}`,
-		"EPay":      `{"pid":"1","url":"https://pay.example","key":"k","type":"alipay"}`,
-		"Stripe":    `{"secret_key":"sk","payment":"card"}`,
-		"AlipayF2F": alipayTestConfig(t),
+		"Cryptomus":    `{"merchant_id":"m","api_key":"k"}`,
+		"EPay":         `{"pid":"1","url":"https://pay.example","key":"k","type":"alipay"}`,
+		"Stripe":       `{"secret_key":"sk","payment":"card"}`,
+		"AlipayF2F":    alipayTestConfig(t),
+		"usdt_gateway": `{"gateway_url":"https://usdt.example.com","app_id":"app_1","secret_key":"sec","min_amount":700}`,
 	} {
 		t.Run(platform, func(t *testing.T) {
 			gw, err := NewRegistry().Open(&payment.Payment{Platform: platform, Config: config})

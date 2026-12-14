@@ -8,6 +8,7 @@ import (
 	"github.com/perfect-panel/server/internal/module/billing/internal/gateway"
 	"github.com/perfect-panel/server/internal/module/billing/internal/orderaudit"
 	"github.com/perfect-panel/server/internal/module/billing/internal/ordercontext"
+	"github.com/perfect-panel/server/internal/module/billing/internal/payment"
 	"github.com/perfect-panel/server/internal/module/billing/internal/pricing"
 	"github.com/perfect-panel/server/internal/repository"
 	"github.com/perfect-panel/server/pkg/xerr"
@@ -36,6 +37,9 @@ func (s *Service) Recharge(ctx context.Context, req *dto.RechargeOrderRequest) (
 	if gateway.IsBalance(method) {
 		return nil, xerr.Errorf(xerr.PaymentMethodNotFound, "balance cannot pay for a recharge")
 	}
+	if !payment.SupportsRecharge(payment.ParsePlatform(method.Platform)) {
+		return nil, xerr.Errorf(xerr.PaymentMethodRechargeUnsupported, "payment method %s does not support recharge", method.Platform)
+	}
 	quote := pricing.Compute(pricing.Input{UnitPrice: req.Amount, Quantity: 1, Fee: pricing.FeeTerms(method)})
 	if err := orderAmountWithinLimit(quote.Amount); err != nil {
 		return nil, err
@@ -62,6 +66,6 @@ func (s *Service) Recharge(ctx context.Context, req *dto.RechargeOrderRequest) (
 	}); err != nil {
 		return nil, xerr.Wrapf(err, xerr.DatabaseInsertError, "create recharge order")
 	}
-	s.enqueueDeferredClose(ctx, "[Recharge]", orderInfo.OrderNo)
+	s.enqueueDeferredClose(ctx, "[Recharge]", orderInfo.OrderNo, orderInfo.Method)
 	return &dto.RechargeOrderResponse{OrderNo: orderInfo.OrderNo}, nil
 }

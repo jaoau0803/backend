@@ -173,23 +173,27 @@ const (
 // messages keep the identifiers these failures carried before they had
 // codes, so clients matching the message keep working.
 const (
-	PaymentNotifyURLNotConfigured uint32 = 120001
-	UnsupportedPaymentPlatform    uint32 = 120002
-	InvalidPaymentConfig          uint32 = 120003
-	PaymentPlatformImmutable      uint32 = 120004
-	PaymentMethodHasPendingOrders uint32 = 120005
-	PaymentMethodInternal         uint32 = 120006
-	InvalidPaymentFee             uint32 = 120007
-	PaymentStatusUnconfirmed      uint32 = 120008
-	InvalidInitialOrderStatus     uint32 = 120009
-	InvalidOrderTransition        uint32 = 120010
-	TradeNoRequired               uint32 = 120011
-	InvalidOrderCloseRequest      uint32 = 120012
-	CouponUsedCountImmutable      uint32 = 120013
-	InvalidCoupon                 uint32 = 120014
-	InvalidCouponDiscount         uint32 = 120015
-	InvalidCouponType             uint32 = 120016
-	WithdrawalAlreadyReviewed     uint32 = 120017
+	PaymentNotifyURLNotConfigured    uint32 = 120001
+	UnsupportedPaymentPlatform       uint32 = 120002
+	InvalidPaymentConfig             uint32 = 120003
+	PaymentPlatformImmutable         uint32 = 120004
+	PaymentMethodHasPendingOrders    uint32 = 120005
+	PaymentMethodInternal            uint32 = 120006
+	InvalidPaymentFee                uint32 = 120007
+	PaymentStatusUnconfirmed         uint32 = 120008
+	InvalidInitialOrderStatus        uint32 = 120009
+	InvalidOrderTransition           uint32 = 120010
+	TradeNoRequired                  uint32 = 120011
+	InvalidOrderCloseRequest         uint32 = 120012
+	CouponUsedCountImmutable         uint32 = 120013
+	InvalidCoupon                    uint32 = 120014
+	InvalidCouponDiscount            uint32 = 120015
+	InvalidCouponType                uint32 = 120016
+	WithdrawalAlreadyReviewed        uint32 = 120017
+	PaymentMethodRechargeUnsupported uint32 = 120018
+	PaymentAmountBelowMinimum        uint32 = 120019
+	PaymentChannelBusy               uint32 = 120020
+	PaymentCurrencyMustBeCNY         uint32 = 120021
 )
 
 // Subscription band (BandSubscription): plans, user subscriptions and quota.

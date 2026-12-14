@@ -245,8 +245,10 @@ func (s *Service) Update(ctx context.Context, req *dto.UpdatePaymentMethodReques
 			return nil, xerr.Wrapf(err, xerr.InvalidPaymentConfig, "invalid payment config")
 		}
 		if method.Config != config || method.Domain != req.Domain {
-			if err := s.ensureNoPendingOrders(ctx, method.Id); err != nil {
-				return nil, err
+			if !isUSDTGatewaySafeConfigUpdate(method, req.Domain, config) {
+				if err := s.ensureNoPendingOrders(ctx, method.Id); err != nil {
+					return nil, err
+				}
 			}
 		}
 		if payment.ParsePlatform(req.Platform) == payment.Stripe {
@@ -295,6 +297,26 @@ func (s *Service) Delete(ctx context.Context, req *dto.DeletePaymentMethodReques
 		return xerr.Wrapf(err, xerr.DatabaseDeletedError, "delete payment method %d", req.Id)
 	}
 	return nil
+}
+
+// isUSDTGatewaySafeConfigUpdate exempts USDTGateway updates from
+// ensureNoPendingOrders when Domain, GatewayURL and AppId are unchanged (only
+// SecretKey and/or MinAmount changed), preventing a key-rotation deadlock.
+func isUSDTGatewaySafeConfigUpdate(method *paymentModel.Payment, newDomain, newConfig string) bool {
+	if payment.ParsePlatform(method.Platform) != payment.USDTGateway {
+		return false
+	}
+	if method.Domain != newDomain {
+		return false
+	}
+	var oldCfg, newCfg paymentModel.USDTGatewayConfig
+	if err := oldCfg.Unmarshal([]byte(method.Config)); err != nil {
+		return false
+	}
+	if err := newCfg.Unmarshal([]byte(newConfig)); err != nil {
+		return false
+	}
+	return oldCfg.GatewayURL == newCfg.GatewayURL && oldCfg.AppId == newCfg.AppId
 }
 
 // ensureNoPendingOrders refuses to change a method pending orders still

@@ -24,6 +24,7 @@ import (
 	"github.com/perfect-panel/server/internal/module/billing/entity/order"
 	"github.com/perfect-panel/server/internal/module/billing/internal/checkout"
 	"github.com/perfect-panel/server/internal/module/billing/internal/ordercontext"
+	paymentpkg "github.com/perfect-panel/server/internal/module/billing/internal/payment"
 	"github.com/perfect-panel/server/internal/module/billing/internal/portal"
 	"github.com/perfect-panel/server/internal/module/identity/entity/user"
 	"github.com/perfect-panel/server/pkg/requestmeta"
@@ -384,7 +385,7 @@ func (s *Service) snapshot(orderInfo *order.Order) dto.V2OrderSnapshot {
 		StateVersion:      orderInfo.StateVersion,
 		Amount:            orderInfo.Amount,
 		Currency:          currency,
-		ExpiresAt:         orderInfo.CreatedAt.Add(order.PaymentWindow).Unix(),
+		ExpiresAt:         orderInfo.CreatedAt.Add(paymentpkg.PaymentWindow(paymentpkg.ParsePlatform(orderInfo.Method))).Unix(),
 	}
 }
 
@@ -429,7 +430,8 @@ func (s *Service) mintEventTicket(ctx context.Context, orderInfo *order.Order, c
 	if err := s.authorizeOrder(ctx, orderInfo, checkoutToken); err != nil {
 		return "", 0, err
 	}
-	expiresAt := orderInfo.CreatedAt.Add(order.PaymentWindow + v2EventTicketExtra)
+	window := paymentpkg.PaymentWindow(paymentpkg.ParsePlatform(orderInfo.Method))
+	expiresAt := orderInfo.CreatedAt.Add(window + v2EventTicketExtra)
 	if expiresAt.Before(time.Now()) {
 		expiresAt = time.Now().Add(v2EventTicketExtra)
 	}

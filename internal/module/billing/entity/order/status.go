@@ -17,6 +17,10 @@ const PaymentWindow = PaymentWindowMinutes * time.Minute
 // so a payer who opened the gateway page near expiry still finishes.
 const UnpaidCloseAge = 2 * PaymentWindow
 
+// USDTUnpaidCloseAge is the abandonment age for USDTGateway pending orders
+// (30m payment window + 2m TRON solidified block grace + 3m buffer).
+const USDTUnpaidCloseAge = 35 * time.Minute
+
 // Order types, the values of the Type column.
 const (
 	TypeSubscribe    uint8 = 1

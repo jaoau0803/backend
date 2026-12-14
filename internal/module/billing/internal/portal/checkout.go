@@ -3,6 +3,7 @@ package portal
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -13,6 +14,8 @@ import (
 	"github.com/perfect-panel/server/internal/module/billing/internal/exchangerate"
 	"github.com/perfect-panel/server/internal/module/billing/internal/gateway"
 	"github.com/perfect-panel/server/internal/module/billing/internal/ledger"
+	paymentpkg "github.com/perfect-panel/server/internal/module/billing/internal/payment"
+	"github.com/perfect-panel/server/internal/module/billing/internal/payment/usdtgateway"
 	"github.com/perfect-panel/server/internal/module/identity/entity/user"
 	"github.com/perfect-panel/server/internal/repository"
 	"github.com/perfect-panel/server/pkg/logger"
@@ -39,10 +42,40 @@ func (s *Service) Checkout(ctx context.Context, req *dto.CheckoutOrderRequest) (
 	if method.Platform != orderInfo.Method {
 		return nil, xerr.Errorf(xerr.PaymentMethodNotFound, "order %s is bound to %s, not %s", orderInfo.OrderNo, orderInfo.Method, method.Platform)
 	}
+	if orderInfo.Type == order.TypeRecharge {
+		if gateway.IsBalance(method) {
+			return nil, xerr.Errorf(xerr.PaymentMethodNotFound, "balance cannot pay for a recharge")
+		}
+		if !paymentpkg.SupportsRecharge(paymentpkg.ParsePlatform(method.Platform)) {
+			return nil, xerr.Errorf(xerr.PaymentMethodRechargeUnsupported, "payment method %s does not support recharge", method.Platform)
+		}
+	}
+	if orderInfo.Amount == 0 {
+		return s.settleFreeOrder(ctx, orderInfo)
+	}
 	if gateway.IsBalance(method) {
 		return s.payWithBalance(ctx, orderInfo)
 	}
-	return s.payThroughGateway(ctx, orderInfo, method, req.ReturnUrl)
+	return s.payThroughGateway(ctx, orderInfo, method, req.ReturnUrl, req.Lang)
+}
+
+// settleFreeOrder settles a zero-amount order without touching any wallet or
+// external payment gateway, supporting both authenticated and guest orders.
+func (s *Service) settleFreeOrder(ctx context.Context, orderInfo *order.Order) (*dto.CheckoutOrderResponse, error) {
+	updated, err := s.deps.Orders.UpdateOrderStatusFrom(ctx, orderInfo.OrderNo, order.StatusPending, order.StatusPaid)
+	if err != nil {
+		return nil, xerr.Wrapf(err, xerr.DatabaseUpdateError, "mark free order %s paid", orderInfo.OrderNo)
+	}
+	if !updated {
+		return nil, xerr.Errorf(xerr.OrderStatusError, "order is no longer pending")
+	}
+	log := logger.WithContext(ctx)
+	if err := s.deps.Queue.EnqueueActivation(ctx, orderInfo.OrderNo); err != nil {
+		log.Errorw("[PurchaseCheckout] Enqueue activation for free order failed; the paid-order reconciler retries it",
+			logger.Field("error", err.Error()), logger.Field("orderNo", orderInfo.OrderNo))
+	}
+	log.Infow("[PurchaseCheckout] Free order settled", logger.Field("orderNo", orderInfo.OrderNo), logger.Field("userId", orderInfo.UserId))
+	return &dto.CheckoutOrderResponse{Type: "balance"}, nil
 }
 
 // authorizeCheckout keeps user-owned orders bound to their authenticated
@@ -94,7 +127,7 @@ func (s *Service) authorizeGuest(ctx context.Context, orderInfo *order.Order, ch
 // payThroughGateway starts the order's payment at its gateway. The gateway
 // is asked for exactly the payment expectation recorded on the order, so
 // the callback it sends back always matches.
-func (s *Service) payThroughGateway(ctx context.Context, orderInfo *order.Order, method *payment.Payment, returnURL string) (*dto.CheckoutOrderResponse, error) {
+func (s *Service) payThroughGateway(ctx context.Context, orderInfo *order.Order, method *payment.Payment, returnURL, lang string) (*dto.CheckoutOrderResponse, error) {
 	gw, err := s.deps.Gateways.Open(method)
 	if err != nil {
 		return nil, xerr.Wrapf(err, xerr.ERROR, "open %s gateway", method.Platform)
@@ -119,6 +152,7 @@ func (s *Service) payThroughGateway(ctx context.Context, orderInfo *order.Order,
 		Charge:    charge,
 		NotifyURL: notifyURL,
 		ReturnURL: returnURL,
+		Lang:      lang,
 		Subject:   s.siteName(),
 		Payer:     gateway.Payer{UserID: orderInfo.UserId},
 		Claim:     s.claimTrade(orderInfo),
@@ -130,9 +164,22 @@ func (s *Service) payThroughGateway(ctx context.Context, orderInfo *order.Order,
 		},
 	})
 	if err != nil {
-		return nil, xerr.Wrapf(err, xerr.ERROR, "start %s payment of order %s", method.Platform, orderInfo.OrderNo)
+		return nil, mapStartPaymentError(err, method.Platform, orderInfo.OrderNo)
 	}
 	return resp, nil
+}
+
+func mapStartPaymentError(err error, platform, orderNo string) error {
+	switch {
+	case errors.Is(err, usdtgateway.ErrAmountBelowMinimum):
+		return xerr.Wrapf(err, xerr.PaymentAmountBelowMinimum, "start %s payment of order %s", platform, orderNo)
+	case errors.Is(err, usdtgateway.ErrSuffixPoolExhausted), errors.Is(err, usdtgateway.ErrScannerLagging):
+		return xerr.Wrapf(err, xerr.PaymentChannelBusy, "start %s payment of order %s", platform, orderNo)
+	case errors.Is(err, usdtgateway.ErrOrderExpired), errors.Is(err, usdtgateway.ErrOrderExpireTooSoon):
+		return xerr.Wrapf(err, xerr.OrderStatusError, "start %s payment of order %s", platform, orderNo)
+	default:
+		return xerr.Wrapf(err, xerr.ERROR, "start %s payment of order %s", platform, orderNo)
+	}
 }
 
 // expectedCharge is what the gateway must be asked for: the expectation the

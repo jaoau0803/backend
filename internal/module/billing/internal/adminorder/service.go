@@ -15,6 +15,7 @@ import (
 	"github.com/perfect-panel/server/internal/module/billing/internal/checkout"
 	"github.com/perfect-panel/server/internal/module/billing/internal/gateway"
 	"github.com/perfect-panel/server/internal/module/billing/internal/orderaudit"
+	paymentpkg "github.com/perfect-panel/server/internal/module/billing/internal/payment"
 	"github.com/perfect-panel/server/internal/module/billing/internal/pricing"
 	"github.com/perfect-panel/server/internal/module/identity/entity/user"
 	"github.com/perfect-panel/server/internal/module/subscription"
@@ -111,6 +112,9 @@ func (s *Service) Create(ctx context.Context, req *dto.CreateOrderRequest) error
 	paymentMethod, err := findPaymentMethod(ctx, s.deps.Payments, req.PaymentId)
 	if err != nil {
 		return err
+	}
+	if req.Type == order.TypeRecharge && !paymentpkg.SupportsRecharge(paymentpkg.ParsePlatform(paymentMethod.Platform)) {
+		return xerr.Errorf(xerr.PaymentMethodRechargeUnsupported, "payment method %s does not support recharge", paymentMethod.Platform)
 	}
 	orderInfo := &order.Order{
 		UserId:         req.UserId,
@@ -304,6 +308,9 @@ func (s *Service) UpdateStatus(ctx context.Context, req *dto.UpdateOrderStatusRe
 			paymentMethod, err := findPaymentMethod(ctx, txStore.Payment(), req.PaymentId)
 			if err != nil {
 				return err
+			}
+			if current.Type == order.TypeRecharge && !paymentpkg.SupportsRecharge(paymentpkg.ParsePlatform(paymentMethod.Platform)) {
+				return xerr.Errorf(xerr.PaymentMethodRechargeUnsupported, "payment method %s does not support recharge", paymentMethod.Platform)
 			}
 			current.PaymentId = paymentMethod.Id
 			current.Method = paymentMethod.Platform

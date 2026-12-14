@@ -33,20 +33,21 @@ func newBillingModule(c config.Config, store repository.Store, queue *taskqueue.
 			Notifications:        paidOrderNotifications{srv},
 			NotificationsEnabled: func() bool { return srv.Runtime.Config().Telegram.EnableNotify },
 		},
-		Orders:       store.Order(),
-		OrderEvents:  store.OrderEvent(),
-		Payments:     store.Payment(),
-		Coupons:      store.Coupon(),
-		Withdrawals:  store.UserWithdrawal(),
-		Plans:        billingPlans{srv},
-		UserSubs:     billingSubscriptions{srv},
-		Store:        store,
-		Inventory:    subscription.NewInventory(store),
-		Tx:           store,
-		Queue:        activationQueue{client: queue},
-		Redis:        rds,
-		SingleModel:  func() bool { return srv.Runtime.Config().Subscribe.SingleModel },
-		CurrencyUnit: func() string { return srv.Runtime.Config().Currency.Unit },
+		Orders:                   store.Order(),
+		OrderEvents:              store.OrderEvent(),
+		Payments:                 store.Payment(),
+		Coupons:                  store.Coupon(),
+		Withdrawals:              store.UserWithdrawal(),
+		Plans:                    billingPlans{srv},
+		UserSubs:                 billingSubscriptions{srv},
+		Store:                    store,
+		Inventory:                subscription.NewInventory(store),
+		Tx:                       store,
+		Queue:                    activationQueue{client: queue},
+		Redis:                    rds,
+		SingleModel:              func() bool { return srv.Runtime.Config().Subscribe.SingleModel },
+		CurrencyUnit:             func() string { return srv.Runtime.Config().Currency.Unit },
+		AllowPrivatePaymentHosts: c.AllowPrivatePaymentHosts,
 
 		Logs:        store.Log(),
 		UserCache:   identityUserCache{srv},
@@ -246,12 +247,15 @@ func (q activationQueue) EnqueueActivation(ctx context.Context, orderNo string) 
 
 // EnqueueDeferredClose schedules the pending order's expiry close after the
 // payment window elapses.
-func (q activationQueue) EnqueueDeferredClose(ctx context.Context, orderNo string) error {
+func (q activationQueue) EnqueueDeferredClose(ctx context.Context, orderNo string, delay time.Duration) error {
 	payload, err := json.Marshal(taskqueue.DeferCloseOrderPayload{OrderNo: orderNo})
 	if err != nil {
 		return err
 	}
+	if delay <= 0 {
+		delay = billing.CloseOrderTimeMinutes * time.Minute
+	}
 	task := asynq.NewTask(taskqueue.DeferCloseOrder, payload)
-	_, err = q.client.EnqueueContext(ctx, task, asynq.MaxRetry(3), asynq.ProcessIn(billing.CloseOrderTimeMinutes*time.Minute))
+	_, err = q.client.EnqueueContext(ctx, task, asynq.MaxRetry(3), asynq.ProcessIn(delay))
 	return err
 }

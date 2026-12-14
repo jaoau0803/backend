@@ -62,6 +62,8 @@ type Checkout struct {
 	Charge    Charge
 	NotifyURL string
 	ReturnURL string
+	// Lang optionally forwards the buyer's UI locale to hosted gateways.
+	Lang string
 	// Subject names the purchase on the gateway's payment page.
 	Subject string
 	Payer   Payer
@@ -84,6 +86,10 @@ type CloseRequest struct {
 	// Explicit is set when a person gives the order up (its owner or an
 	// administrator), which forfeits a payment the gateway cannot confirm.
 	Explicit bool
+	// ByAdmin is set when an administrator explicitly closes the order,
+	// permitting an override on gateways that otherwise refuse user-initiated
+	// cancellation while an on-chain payment may still be in flight.
+	ByAdmin bool
 	// SystemCurrency is the site currency, the charge currency of orders
 	// checked out before payment expectations were recorded.
 	SystemCurrency string

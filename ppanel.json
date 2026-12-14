@@ -9328,6 +9328,14 @@
                     "user"
                 ],
                 "summary": "Get available payment methods",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Payment scene (e.g. recharge, purchase)",
+                        "name": "scene",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -9457,6 +9465,14 @@
                     "user"
                 ],
                 "summary": "Get available payment methods",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Payment scene (e.g. recharge, purchase)",
+                        "name": "scene",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -12354,6 +12370,9 @@
                 "checkout_token": {
                     "type": "string"
                 },
+                "lang": {
+                    "type": "string"
+                },
                 "orderNo": {
                     "type": "string"
                 },
@@ -14787,9 +14806,11 @@
                     "type": "string"
                 },
                 "id": {
+                    "description": "Identification and location.",
                     "type": "integer"
                 },
                 "method": {
+                    "description": "Shadowsocks / SS-2022.",
                     "type": "string"
                 },
                 "multiplex": {
@@ -14799,6 +14820,7 @@
                     "type": "string"
                 },
                 "obfs": {
+                    "description": "Hysteria2 / TUIC / AnyTLS / Mux.",
                     "type": "string"
                 },
                 "obfs_password": {
@@ -14826,6 +14848,7 @@
                     "type": "boolean"
                 },
                 "security": {
+                    "description": "Security / TLS / REALITY.",
                     "type": "string"
                 },
                 "server": {
@@ -14853,6 +14876,7 @@
                     }
                 },
                 "transport": {
+                    "description": "Transport and flow.",
                     "type": "string"
                 },
                 "udp_relay_mode": {
@@ -15388,6 +15412,9 @@
                 "discount": {
                     "type": "integer"
                 },
+                "expires_at": {
+                    "type": "integer"
+                },
                 "fee_amount": {
                     "type": "integer"
                 },
@@ -15594,6 +15621,9 @@
                 "description": {
                     "type": "string"
                 },
+                "disallow_recharge": {
+                    "type": "boolean"
+                },
                 "fee_amount": {
                     "type": "integer"
                 },
@@ -15607,6 +15637,9 @@
                     "type": "string"
                 },
                 "id": {
+                    "type": "integer"
+                },
+                "min_amount": {
                     "type": "integer"
                 },
                 "name": {
@@ -15695,7 +15728,6 @@
             "required": [
                 "auth_type",
                 "identifier",
-                "password",
                 "payment",
                 "quantity",
                 "subscribe_id"
@@ -16270,6 +16302,9 @@
                     "type": "integer"
                 },
                 "discount": {
+                    "type": "integer"
+                },
+                "expires_at": {
                     "type": "integer"
                 },
                 "fee_amount": {

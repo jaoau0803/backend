@@ -338,9 +338,10 @@ func UserContext(u *user.User) context.Context {
 
 // Queue records the order lifecycle tasks the flows schedule.
 type Queue struct {
-	Activations    []string
-	DeferredCloses []string
-	ActivationErr  error
+	Activations         []string
+	DeferredCloses      []string
+	DeferredCloseDelays []time.Duration
+	ActivationErr       error
 }
 
 func (q *Queue) EnqueueActivation(_ context.Context, orderNo string) error {
@@ -351,8 +352,9 @@ func (q *Queue) EnqueueActivation(_ context.Context, orderNo string) error {
 	return nil
 }
 
-func (q *Queue) EnqueueDeferredClose(_ context.Context, orderNo string) error {
+func (q *Queue) EnqueueDeferredClose(_ context.Context, orderNo string, delay time.Duration) error {
 	q.DeferredCloses = append(q.DeferredCloses, orderNo)
+	q.DeferredCloseDelays = append(q.DeferredCloseDelays, delay)
 	return nil
 }
 

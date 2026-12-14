@@ -4,7 +4,10 @@
 package payment
 
 import (
+	"time"
+
 	"github.com/perfect-panel/server/internal/infra/integration"
+	orderentity "github.com/perfect-panel/server/internal/module/billing/entity/order"
 )
 
 type Platform int
@@ -15,16 +18,18 @@ const (
 	EPay
 	Balance
 	Cryptomus
+	USDTGateway
 	UNSUPPORTED Platform = -1
 )
 
 var platformNames = map[string]Platform{
-	"Stripe":      Stripe,
-	"AlipayF2F":   AlipayF2F,
-	"EPay":        EPay,
-	"balance":     Balance,
-	"Cryptomus":   Cryptomus,
-	"unsupported": UNSUPPORTED,
+	"Stripe":       Stripe,
+	"AlipayF2F":    AlipayF2F,
+	"EPay":         EPay,
+	"balance":      Balance,
+	"Cryptomus":    Cryptomus,
+	"usdt_gateway": USDTGateway,
+	"unsupported":  UNSUPPORTED,
 }
 
 func (p Platform) String() string {
@@ -43,12 +48,26 @@ func ParsePlatform(s string) Platform {
 	return UNSUPPORTED
 }
 
+// SupportsRecharge reports whether a platform may be used for account balance
+// top-ups (TypeRecharge). Balance and USDTGateway are disallowed.
+func SupportsRecharge(p Platform) bool {
+	return p != Balance && p != USDTGateway && p != UNSUPPORTED
+}
+
+// PaymentWindow returns how long a pending order waits for payment on platform.
+func PaymentWindow(p Platform) time.Duration {
+	if p == USDTGateway {
+		return 30 * time.Minute
+	}
+	return orderentity.PaymentWindow
+}
+
 // SupportedPlatformNames lists every platform that may be exposed for a new
 // checkout. Keep this separate from GetSupportedPlatforms because balance is
 // an internal checkout method rather than an administrator-configurable
 // gateway.
 func SupportedPlatformNames() []string {
-	return []string{Stripe.String(), AlipayF2F.String(), EPay.String(), Balance.String(), Cryptomus.String()}
+	return []string{Stripe.String(), AlipayF2F.String(), EPay.String(), Balance.String(), Cryptomus.String(), USDTGateway.String()}
 }
 
 func GetSupportedPlatforms() []integration.Info {
@@ -94,6 +113,16 @@ func GetSupportedPlatforms() []integration.Info {
 			PlatformFieldDescription: map[string]string{
 				"merchant_id": "Merchant UUID",
 				"api_key":     "Payment API Key",
+			},
+		},
+		{
+			Platform:    USDTGateway.String(),
+			PlatformURL: "",
+			PlatformFieldDescription: map[string]string{
+				"gateway_url": "USDT Gateway URL (https://...)",
+				"app_id":      "App ID",
+				"secret_key":  "Secret Key",
+				"min_amount":  "Minimum order amount in CNY cents (default 700)",
 			},
 		},
 	}
