@@ -89,5 +89,5 @@ func (s *Service) fetchOrderDetails(ctx context.Context, orderInfo *order.Order)
 	if err != nil {
 		return dto.BillingSubscribeSnapshot{}, dto.PaymentMethod{}, xerr.Wrapf(err, xerr.DatabaseQueryError, "find payment method %d", orderInfo.PaymentId)
 	}
-	return subscribeInfo, paymentMethodDTO(method), nil
+	return subscribeInfo, paymentMethodDTO(method, s.currencyUnit()), nil
 }

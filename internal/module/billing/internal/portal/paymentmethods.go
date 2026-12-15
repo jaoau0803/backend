@@ -21,8 +21,9 @@ func (s *Service) GetAvailablePaymentMethods(ctx context.Context, scene string) 
 	resp := &dto.GetAvailablePaymentMethodsResponse{
 		List: make([]dto.PaymentMethod, 0, len(data)),
 	}
+	currency := s.currencyUnit()
 	for _, method := range data {
-		item := paymentMethodDTO(method)
+		item := paymentMethodDTO(method, currency)
 		if isRecharge && item.DisallowRecharge {
 			continue
 		}
@@ -33,7 +34,7 @@ func (s *Service) GetAvailablePaymentMethods(ctx context.Context, scene string) 
 
 // paymentMethodDTO describes a payment method to a buyer: what it is called
 // and what it charges, never its configuration, domain or notify token.
-func paymentMethodDTO(method *payment.Payment) dto.PaymentMethod {
+func paymentMethodDTO(method *payment.Payment, currencyUnit string) dto.PaymentMethod {
 	if method == nil {
 		return dto.PaymentMethod{}
 	}
@@ -49,11 +50,11 @@ func paymentMethodDTO(method *payment.Payment) dto.PaymentMethod {
 		FeeAmount:        method.FeeAmount,
 		Sort:             method.Sort,
 		DisallowRecharge: !paymentpkg.SupportsRecharge(platform),
-		MinAmount:        methodMinAmount(method, platform),
+		MinAmount:        methodMinAmount(method, platform, currencyUnit),
 	}
 }
 
-func methodMinAmount(method *payment.Payment, platform paymentpkg.Platform) int64 {
+func methodMinAmount(method *payment.Payment, platform paymentpkg.Platform, currencyUnit string) int64 {
 	if platform != paymentpkg.USDTGateway {
 		return 0
 	}
@@ -61,5 +62,5 @@ func methodMinAmount(method *payment.Payment, platform paymentpkg.Platform) int6
 	if err := cfg.Unmarshal([]byte(method.Config)); err == nil && cfg.MinAmount > 0 {
 		return cfg.MinAmount
 	}
-	return payment.DefaultUSDTGatewayMinAmount
+	return payment.DefaultUSDTGatewayMinAmountForCurrency(currencyUnit)
 }

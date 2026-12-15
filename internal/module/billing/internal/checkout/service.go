@@ -307,10 +307,13 @@ func ValidateMethodOrderAmount(method *paymentEntity.Payment, amount int64, curr
 	if payment.ParsePlatform(method.Platform) != payment.USDTGateway {
 		return nil
 	}
-	if currencyUnit != "" && !strings.EqualFold(currencyUnit, "CNY") {
-		return xerr.Errorf(xerr.PaymentCurrencyMustBeCNY, "USDT gateway only supports CNY sites")
+	if currencyUnit != "" &&
+		!strings.EqualFold(currencyUnit, "USDT") &&
+		!strings.EqualFold(currencyUnit, "USD") &&
+		!strings.EqualFold(currencyUnit, "CNY") {
+		return xerr.Errorf(xerr.PaymentCurrencyMustBeCNY, "USDT gateway only supports USDT, USD, or CNY sites")
 	}
-	minAmount := paymentEntity.DefaultUSDTGatewayMinAmount
+	minAmount := paymentEntity.DefaultUSDTGatewayMinAmountForCurrency(currencyUnit)
 	var cfg paymentEntity.USDTGatewayConfig
 	if err := cfg.Unmarshal([]byte(method.Config)); err == nil && cfg.MinAmount > 0 {
 		minAmount = cfg.MinAmount

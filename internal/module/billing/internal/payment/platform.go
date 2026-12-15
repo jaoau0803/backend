@@ -122,7 +122,7 @@ func GetSupportedPlatforms() []integration.Info {
 				"gateway_url": "USDT Gateway URL (https://..., or http://... when AllowPrivatePaymentHosts is enabled)",
 				"app_id":      "App ID",
 				"secret_key":  "Secret Key",
-				"min_amount":  "Minimum order amount in CNY cents (default 700)",
+				"min_amount":  "Minimum order amount in minor units (optional; default 100 for USD/USDT, 700 for CNY)",
 			},
 		},
 	}

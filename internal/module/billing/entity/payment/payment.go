@@ -175,9 +175,22 @@ func (l *EPayConfig) Unmarshal(data []byte) error {
 	return json.Unmarshal(data, &aux)
 }
 
-// DefaultUSDTGatewayMinAmount is the default local minimum order amount in CNY
-// cents (¥7.00) when USDTGatewayConfig.MinAmount is omitted or empty.
-const DefaultUSDTGatewayMinAmount int64 = 700
+// DefaultUSDTGatewayMinAmount is the default local minimum order amount in
+// minor units (100 = 1.00 USD/USDT) when USDTGatewayConfig.MinAmount is omitted.
+const DefaultUSDTGatewayMinAmount int64 = 100
+
+// DefaultUSDTGatewayCNYMinAmount is the default local minimum order amount in
+// CNY cents (¥7.00) when the site currency is CNY and MinAmount is omitted.
+const DefaultUSDTGatewayCNYMinAmount int64 = 700
+
+// DefaultUSDTGatewayMinAmountForCurrency returns the currency-appropriate
+// default minimum order amount in minor units.
+func DefaultUSDTGatewayMinAmountForCurrency(currency string) int64 {
+	if strings.EqualFold(strings.TrimSpace(currency), "CNY") {
+		return DefaultUSDTGatewayCNYMinAmount
+	}
+	return DefaultUSDTGatewayMinAmount
+}
 
 type USDTGatewayConfig struct {
 	GatewayURL string `json:"gateway_url"`
@@ -203,7 +216,7 @@ func (l *USDTGatewayConfig) Unmarshal(data []byte) error {
 		return err
 	}
 
-	minAmount := DefaultUSDTGatewayMinAmount
+	var minAmount int64
 	if rawVal, exists := rawMap["min_amount"]; exists && rawVal != nil {
 		switch v := rawVal.(type) {
 		case string:

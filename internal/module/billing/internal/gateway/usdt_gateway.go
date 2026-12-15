@@ -37,9 +37,6 @@ func openUSDTGateway(r *Registry, method *paymentEntity.Payment) (Gateway, error
 	if cfg.MinAmount < 0 {
 		return nil, errors.New("min_amount must not be negative")
 	}
-	if cfg.MinAmount == 0 {
-		cfg.MinAmount = paymentEntity.DefaultUSDTGatewayMinAmount
-	}
 
 	var opts []usdtgateway.ClientOption
 	if r.httpClient != nil {
@@ -73,9 +70,6 @@ func normalizeUSDTGateway(r *Registry, raw []byte) (string, error) {
 	if cfg.MinAmount < 0 {
 		return "", errors.New("min_amount must not be negative")
 	}
-	if cfg.MinAmount == 0 {
-		cfg.MinAmount = paymentEntity.DefaultUSDTGatewayMinAmount
-	}
 	if _, err := usdtgateway.NewClient(cfg.GatewayURL, cfg.AppId, cfg.SecretKey, allowPrivate); err != nil {
 		return "", err
 	}
@@ -83,14 +77,27 @@ func normalizeUSDTGateway(r *Registry, raw []byte) (string, error) {
 	return string(content), err
 }
 
+func isSupportedUSDTCurrency(currency string) bool {
+	switch strings.ToUpper(strings.TrimSpace(currency)) {
+	case "USDT", "USD", "CNY":
+		return true
+	default:
+		return false
+	}
+}
+
 func (g *usdtGateway) Platform() payment.Platform { return payment.USDTGateway }
 
-func (g *usdtGateway) ChargeCurrency() string { return "CNY" }
+// ChargeCurrency returns "" so the gateway collects in the site's native
+// currency without external FX conversion (USD/USDT map 1:1 on the gateway;
+// CNY uses the gateway's fixed CNY/USDT rate).
+func (g *usdtGateway) ChargeCurrency() string { return "" }
 
 func (g *usdtGateway) NeedsNotifyURL(o *order.Order) bool { return o.TradeNo == "" }
 
 func (g *usdtGateway) StartPayment(ctx context.Context, c Checkout) (*dto.CheckoutOrderResponse, error) {
-	if !strings.EqualFold(c.Charge.Currency, "CNY") {
+	currency := strings.ToUpper(strings.TrimSpace(c.Charge.Currency))
+	if !isSupportedUSDTCurrency(currency) {
 		return nil, xerr.NewErrCode(xerr.PaymentCurrencyMustBeCNY)
 	}
 	if c.Order.TradeNo != "" {
@@ -113,7 +120,7 @@ func (g *usdtGateway) StartPayment(ctx context.Context, c Checkout) (*dto.Checko
 	createResp, err := g.client.CreateOrder(ctx, usdtgateway.CreateOrderRequest{
 		MerchantOrderNo: c.Order.OrderNo,
 		FiatAmountFen:   c.Charge.Amount,
-		FiatCurrency:    "CNY",
+		FiatCurrency:    currency,
 		ExpireAt:        expireAt.Unix(),
 		NotifyURL:       c.NotifyURL,
 		ReturnURL:       c.ReturnURL,
@@ -121,12 +128,16 @@ func (g *usdtGateway) StartPayment(ctx context.Context, c Checkout) (*dto.Checko
 	})
 	if err != nil {
 		if errors.Is(err, usdtgateway.ErrAmountBelowMinimum) {
+			localMin := g.minAmount
+			if localMin <= 0 {
+				localMin = paymentEntity.DefaultUSDTGatewayMinAmountForCurrency(currency)
+			}
 			var apiErr *usdtgateway.APIError
-			if errors.As(err, &apiErr) && apiErr.MinFiatFen > g.minAmount {
+			if errors.As(err, &apiErr) && apiErr.MinFiatFen > localMin {
 				logger.WithContext(ctx).Sloww("USDT gateway min_amount drift detected",
 					logger.Field("alert_code", "MIN_AMOUNT_DRIFT"),
 					logger.Field("payment_id", g.paymentID),
-					logger.Field("local_min_amount", g.minAmount),
+					logger.Field("local_min_amount", localMin),
 					logger.Field("gateway_min_fiat_fen", apiErr.MinFiatFen),
 					logger.Field("gateway_rate_scaled", apiErr.RateScaled),
 				)
@@ -151,7 +162,7 @@ func (g *usdtGateway) StartPayment(ctx context.Context, c Checkout) (*dto.Checko
 		if createResp.GatewayOrderID == "" || createResp.CheckoutURL == "" {
 			return nil, errors.New("usdt gateway create response missing order id or checkout url")
 		}
-		if createResp.FiatAmountFen != c.Charge.Amount || !strings.EqualFold(createResp.FiatCurrency, "CNY") {
+		if createResp.FiatAmountFen != c.Charge.Amount || !strings.EqualFold(createResp.FiatCurrency, currency) {
 			return nil, errors.New("usdt gateway create response does not match charge")
 		}
 		gatewayOrderID = createResp.GatewayOrderID
@@ -268,7 +279,8 @@ func (g *usdtGateway) ParseCallback(_ context.Context, n Notification) (*Notice,
 	if err := settle.ValidateTradeNo(payload.GatewayOrderID); err != nil {
 		return nil, InvalidCallback(err)
 	}
-	if !strings.EqualFold(payload.FiatCurrency, "CNY") {
+	currency := strings.ToUpper(strings.TrimSpace(payload.FiatCurrency))
+	if !isSupportedUSDTCurrency(currency) {
 		return nil, InvalidCallback(errors.New("invalid callback currency"))
 	}
 	if payload.FiatAmountFen <= 0 {
@@ -282,7 +294,7 @@ func (g *usdtGateway) ParseCallback(_ context.Context, n Notification) (*Notice,
 		OrderNo:  payload.MerchantOrderNo,
 		TradeNo:  payload.GatewayOrderID,
 		Amount:   payload.FiatAmountFen,
-		Currency: "CNY",
+		Currency: currency,
 		Paid:     true,
 		Status:   payload.Status,
 		Fields: []logger.LogField{

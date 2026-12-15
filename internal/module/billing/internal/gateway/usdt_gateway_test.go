@@ -151,8 +151,8 @@ func TestUSDTGatewayStartPaymentFlows(t *testing.T) {
 			})
 		}, now)
 
-		if ug.Platform() != payment.USDTGateway || ug.ChargeCurrency() != "CNY" {
-			t.Fatalf("unexpected metadata")
+		if ug.Platform() != payment.USDTGateway || ug.ChargeCurrency() != "" {
+			t.Fatalf("unexpected metadata: platform=%v chargeCurrency=%q", ug.Platform(), ug.ChargeCurrency())
 		}
 		o := &order.Order{OrderNo: "ORD-100", CreatedAt: now, PaymentAmount: 1000, PaymentCurrency: "CNY"}
 		if !ug.NeedsNotifyURL(o) {
@@ -178,18 +178,71 @@ func TestUSDTGatewayStartPaymentFlows(t *testing.T) {
 		}
 	})
 
-	t.Run("non-CNY rejected", func(t *testing.T) {
+	t.Run("unsupported currency rejected", func(t *testing.T) {
 		ug := newTestUSDTGateway(t, func(w http.ResponseWriter, _ *http.Request) {
-			t.Fatal("gateway should not be called for non-CNY")
+			t.Fatal("gateway should not be called for unsupported currency")
 		}, now)
 		_, err := ug.StartPayment(context.Background(), Checkout{
-			Order:  &order.Order{OrderNo: "ORD-USD", CreatedAt: now},
-			Charge: Charge{Amount: 1000, Currency: "USD"},
+			Order:  &order.Order{OrderNo: "ORD-EUR", CreatedAt: now},
+			Charge: Charge{Amount: 1000, Currency: "EUR"},
 		})
 		if xerr.CodeOf(err) != xerr.PaymentCurrencyMustBeCNY {
 			t.Fatalf("expected PaymentCurrencyMustBeCNY, got %v", err)
 		}
 	})
+
+	for _, directCur := range []string{"USDT", "USD"} {
+		directCur := directCur
+		t.Run("direct 1:1 "+directCur+" start and callback", func(t *testing.T) {
+			ug := newTestUSDTGateway(t, func(w http.ResponseWriter, r *http.Request) {
+				body, _ := io.ReadAll(r.Body)
+				var req usdtgateway.CreateOrderRequest
+				if _, err := usdtgateway.Verify(body, usdtgateway.ActionOrderCreate, "ppanel_prod", "secret-123", now, &req); err != nil {
+					t.Fatalf("verify create: %v", err)
+				}
+				if req.FiatCurrency != directCur || req.FiatAmountFen != 1250 {
+					t.Fatalf("unexpected create req: %+v", req)
+				}
+				_ = json.NewEncoder(w).Encode(usdtgateway.CreateOrderResponse{
+					GatewayOrderID: "gw_" + directCur,
+					Status:         usdtgateway.OrderStatusPending,
+					FiatAmountFen:  1250,
+					FiatCurrency:   directCur,
+					CheckoutURL:    "https://pay.example.com/pay/" + directCur,
+				})
+			}, now)
+
+			o := &order.Order{OrderNo: "ORD-" + directCur, CreatedAt: now, PaymentAmount: 1250, PaymentCurrency: directCur}
+			resp, err := ug.StartPayment(context.Background(), Checkout{
+				Order:     o,
+				Charge:    Charge{Amount: 1250, Currency: directCur},
+				NotifyURL: "https://panel.example.com/v1/notify/usdt_gateway/tok",
+				Claim:     func(_ context.Context, tradeNo string) (string, error) { return tradeNo, nil },
+			})
+			if err != nil || resp.CheckoutUrl != "https://pay.example.com/pay/"+directCur {
+				t.Fatalf("StartPayment(%s) failed: (%+v, %v)", directCur, resp, err)
+			}
+
+			env, err := usdtgateway.Sign(usdtgateway.ActionWebhookOrderPaid, "ppanel_prod", "secret-123", usdtgateway.WebhookOrderPaidPayload{
+				EventID:         "evt_" + directCur,
+				GatewayOrderID:  "gw_" + directCur,
+				MerchantOrderNo: o.OrderNo,
+				Status:          usdtgateway.OrderStatusPaid,
+				FiatAmountFen:   1250,
+				FiatCurrency:    directCur,
+				TxHash:          "tx_" + directCur,
+				PaidAt:          now.Unix(),
+			}, now, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := json.Marshal(env)
+			notice, err := ug.ParseCallback(context.Background(), Notification{Body: raw})
+			if err != nil || !notice.Paid || notice.Amount != 1250 || notice.Currency != directCur {
+				t.Fatalf("ParseCallback(%s) = (%+v, %v)", directCur, notice, err)
+			}
+		})
+	}
 
 	t.Run("existing tradeNo recovers via query", func(t *testing.T) {
 		ug := newTestUSDTGateway(t, func(w http.ResponseWriter, r *http.Request) {
@@ -504,7 +557,7 @@ func TestUSDTGatewayErrorAndRecoveryBranches(t *testing.T) {
 		badPayloads := []usdtgateway.WebhookOrderPaidPayload{
 			{GatewayOrderID: "gw_1", MerchantOrderNo: "", Status: usdtgateway.OrderStatusPaid, FiatAmountFen: 1000, FiatCurrency: "CNY"},
 			{GatewayOrderID: "", MerchantOrderNo: "ORD-1", Status: usdtgateway.OrderStatusPaid, FiatAmountFen: 1000, FiatCurrency: "CNY"},
-			{GatewayOrderID: "gw_1", MerchantOrderNo: "ORD-1", Status: usdtgateway.OrderStatusPaid, FiatAmountFen: 1000, FiatCurrency: "USD"},
+			{GatewayOrderID: "gw_1", MerchantOrderNo: "ORD-1", Status: usdtgateway.OrderStatusPaid, FiatAmountFen: 1000, FiatCurrency: "EUR"},
 			{GatewayOrderID: "gw_1", MerchantOrderNo: "ORD-1", Status: usdtgateway.OrderStatusPaid, FiatAmountFen: 0, FiatCurrency: "CNY"},
 			{GatewayOrderID: "gw_1", MerchantOrderNo: "ORD-1", Status: usdtgateway.OrderStatusPending, FiatAmountFen: 1000, FiatCurrency: "CNY"},
 		}
