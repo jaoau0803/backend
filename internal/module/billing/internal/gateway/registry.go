@@ -62,15 +62,15 @@ type platformSpec struct {
 	open func(r *Registry, method *paymentEntity.Payment) (Gateway, error)
 	// normalize validates an administrator's configuration and returns the
 	// canonical form stored on the payment method.
-	normalize func(raw []byte) (string, error)
+	normalize func(r *Registry, raw []byte) (string, error)
 	style     CallbackStyle
 }
 
 var platforms = map[payment.Platform]platformSpec{
-	payment.EPay:        {open: openEPay, normalize: normalizeEPay, style: CallbackStyle{UniqueParams: true, TextReply: true, TextFailure: true}},
-	payment.AlipayF2F:   {open: openAlipay, normalize: normalizeAlipay, style: CallbackStyle{TextReply: true}},
-	payment.Stripe:      {open: openStripe, normalize: normalizeStripe, style: CallbackStyle{Body: true, StatusFailure: true}},
-	payment.Cryptomus:   {open: openCryptomus, normalize: normalizeCryptomus, style: CallbackStyle{Body: true, TextReply: true, TextFailure: true}},
+	payment.EPay:        {open: openEPay, normalize: func(_ *Registry, raw []byte) (string, error) { return normalizeEPay(raw) }, style: CallbackStyle{UniqueParams: true, TextReply: true, TextFailure: true}},
+	payment.AlipayF2F:   {open: openAlipay, normalize: func(_ *Registry, raw []byte) (string, error) { return normalizeAlipay(raw) }, style: CallbackStyle{TextReply: true}},
+	payment.Stripe:      {open: openStripe, normalize: func(_ *Registry, raw []byte) (string, error) { return normalizeStripe(raw) }, style: CallbackStyle{Body: true, StatusFailure: true}},
+	payment.Cryptomus:   {open: openCryptomus, normalize: func(_ *Registry, raw []byte) (string, error) { return normalizeCryptomus(raw) }, style: CallbackStyle{Body: true, TextReply: true, TextFailure: true}},
 	payment.USDTGateway: {open: openUSDTGateway, normalize: normalizeUSDTGateway, style: CallbackStyle{Body: true, StatusFailure: true}},
 }
 
@@ -137,5 +137,5 @@ func (r *Registry) NormalizeConfig(platform string, config any) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	return spec.normalize(raw)
+	return spec.normalize(r, raw)
 }

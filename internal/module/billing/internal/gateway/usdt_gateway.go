@@ -57,12 +57,13 @@ func openUSDTGateway(r *Registry, method *paymentEntity.Payment) (Gateway, error
 	}, nil
 }
 
-func normalizeUSDTGateway(raw []byte) (string, error) {
+func normalizeUSDTGateway(r *Registry, raw []byte) (string, error) {
 	var cfg paymentEntity.USDTGatewayConfig
 	if err := cfg.Unmarshal(raw); err != nil {
 		return "", err
 	}
-	normalizedURL, err := usdtgateway.ValidateGatewayURL(cfg.GatewayURL)
+	allowPrivate := r != nil && r.allowPrivatePaymentHosts
+	normalizedURL, err := usdtgateway.ValidateGatewayURLWithOptions(cfg.GatewayURL, allowPrivate)
 	if err != nil {
 		return "", err
 	}
@@ -75,7 +76,7 @@ func normalizeUSDTGateway(raw []byte) (string, error) {
 	if cfg.MinAmount == 0 {
 		cfg.MinAmount = paymentEntity.DefaultUSDTGatewayMinAmount
 	}
-	if _, err := usdtgateway.NewClient(cfg.GatewayURL, cfg.AppId, cfg.SecretKey, false); err != nil {
+	if _, err := usdtgateway.NewClient(cfg.GatewayURL, cfg.AppId, cfg.SecretKey, allowPrivate); err != nil {
 		return "", err
 	}
 	content, err := cfg.Marshal()

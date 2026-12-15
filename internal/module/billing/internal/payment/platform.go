@@ -119,7 +119,7 @@ func GetSupportedPlatforms() []integration.Info {
 			Platform:    USDTGateway.String(),
 			PlatformURL: "",
 			PlatformFieldDescription: map[string]string{
-				"gateway_url": "USDT Gateway URL (https://...)",
+				"gateway_url": "USDT Gateway URL (https://..., or http://... when AllowPrivatePaymentHosts is enabled)",
 				"app_id":      "App ID",
 				"secret_key":  "Secret Key",
 				"min_amount":  "Minimum order amount in CNY cents (default 700)",

@@ -153,6 +153,13 @@ type Client struct {
 // ValidateGatewayURL verifies that rawURL is an https:// URL without userinfo
 // and returns it with trailing slashes trimmed.
 func ValidateGatewayURL(rawURL string) (string, error) {
+	return ValidateGatewayURLWithOptions(rawURL, false)
+}
+
+// ValidateGatewayURLWithOptions verifies that rawURL has no userinfo, allows
+// https:// (or http:// when allowPrivateHosts is true), and returns it with
+// trailing slashes trimmed.
+func ValidateGatewayURLWithOptions(rawURL string, allowPrivateHosts bool) (string, error) {
 	trimmed := strings.TrimSpace(rawURL)
 	if trimmed == "" {
 		return "", errors.New("usdtgateway: gateway_url is required")
@@ -161,7 +168,11 @@ func ValidateGatewayURL(rawURL string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("usdtgateway: invalid gateway_url: %w", err)
 	}
-	if !strings.EqualFold(u.Scheme, "https") || u.Host == "" {
+	schemeOK := strings.EqualFold(u.Scheme, "https") || (allowPrivateHosts && strings.EqualFold(u.Scheme, "http"))
+	if !schemeOK || u.Host == "" {
+		if allowPrivateHosts {
+			return "", errors.New("usdtgateway: gateway_url must be a valid http:// or https:// URL")
+		}
 		return "", errors.New("usdtgateway: gateway_url must be a valid https:// URL")
 	}
 	if u.User != nil {
@@ -172,7 +183,7 @@ func ValidateGatewayURL(rawURL string) (string, error) {
 
 // NewClient constructs a Client for usdt-gateway.
 func NewClient(baseURL, appID, secretKey string, allowPrivateHosts bool, opts ...ClientOption) (*Client, error) {
-	normalizedURL, err := ValidateGatewayURL(baseURL)
+	normalizedURL, err := ValidateGatewayURLWithOptions(baseURL, allowPrivateHosts)
 	if err != nil {
 		return nil, err
 	}

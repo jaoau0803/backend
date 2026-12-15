@@ -27,6 +27,18 @@ func TestValidateGatewayURL(t *testing.T) {
 			t.Errorf("expected ValidateGatewayURL(%q) to fail", bad)
 		}
 	}
+
+	if got, err := ValidateGatewayURLWithOptions(" http://usdt-gateway:8090/ ", true); err != nil || got != "http://usdt-gateway:8090" {
+		t.Fatalf("expected private http URL to succeed, got %q, %v", got, err)
+	}
+	if _, err := ValidateGatewayURLWithOptions("http://usdt-gateway:8090", false); err == nil {
+		t.Fatal("expected http URL to fail when allowPrivateHosts=false")
+	}
+	for _, bad := range []string{"ftp://usdt-gateway:8090", "http://user:pass@usdt-gateway:8090", "http://"} {
+		if _, err := ValidateGatewayURLWithOptions(bad, true); err == nil {
+			t.Errorf("expected ValidateGatewayURLWithOptions(%q, true) to fail", bad)
+		}
+	}
 }
 
 func TestClientCreateQueryAndWebhook(t *testing.T) {
@@ -187,8 +199,14 @@ func TestClientErrorMapping(t *testing.T) {
 }
 
 func TestClientRejectsRedirectAndBadConfig(t *testing.T) {
-	if _, err := NewClient("http://plain.example.com", "app_1", "sec", true); err == nil {
-		t.Fatal("expected error for http URL")
+	if _, err := NewClient("http://plain.example.com", "app_1", "sec", false); err == nil {
+		t.Fatal("expected error for http URL when allowPrivateHosts is false")
+	}
+	if _, err := NewClient("ftp://plain.example.com", "app_1", "sec", true); err == nil {
+		t.Fatal("expected error for non-http(s) URL")
+	}
+	if _, err := NewClient("http://usdt-gateway:8090", "app_1", "sec", true); err != nil {
+		t.Fatalf("expected private http URL to succeed when allowPrivateHosts is true: %v", err)
 	}
 	if _, err := NewClient("https://pay.example.com", "bad|app", "sec", true); err == nil {
 		t.Fatal("expected error for bad app_id")

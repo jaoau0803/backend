@@ -88,6 +88,42 @@ func TestUSDTGatewayNormalizeAndOpen(t *testing.T) {
 	}); err == nil {
 		t.Fatal("expected invalid min_amount string to fail")
 	}
+
+	if _, err := reg.NormalizeConfig("usdt_gateway", map[string]any{
+		"gateway_url": "http://usdt-gateway:8090",
+		"app_id":      "app_1",
+		"secret_key":  "sec_1",
+	}); err == nil {
+		t.Fatal("expected http gateway_url to fail without AllowPrivatePaymentHosts")
+	}
+
+	privateReg := NewRegistry(WithAllowPrivatePaymentHosts(true))
+	privateNorm, err := privateReg.NormalizeConfig("usdt_gateway", map[string]any{
+		"gateway_url": "http://usdt-gateway:8090/",
+		"app_id":      "app_1",
+		"secret_key":  "sec_1",
+	})
+	if err != nil {
+		t.Fatalf("expected private http NormalizeConfig to succeed: %v", err)
+	}
+	if err := cfg.Unmarshal([]byte(privateNorm)); err != nil {
+		t.Fatalf("Unmarshal private normalized config: %v", err)
+	}
+	if cfg.GatewayURL != "http://usdt-gateway:8090" {
+		t.Fatalf("unexpected private gateway_url: %q", cfg.GatewayURL)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	if _, err := privateReg.Open(&paymentEntity.Payment{
+		Id:       10,
+		Platform: payment.USDTGateway.String(),
+		Config:   `{"gateway_url":"` + srv.URL + `","app_id":"app_1","secret_key":"sec_1"}`,
+	}); err != nil {
+		t.Fatalf("expected privateReg.Open(%s) to succeed: %v", srv.URL, err)
+	}
 }
 
 func TestUSDTGatewayStartPaymentFlows(t *testing.T) {
