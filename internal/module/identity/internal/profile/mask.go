@@ -56,6 +56,19 @@ func maskDevices(devices []dto.UserDevice) []dto.UserDevice {
 	return devices
 }
 
+// markCurrentDevice marks the device matching currentDeviceID as the caller's current device.
+func markCurrentDevice(devices []dto.UserDevice, currentDeviceID int64) []dto.UserDevice {
+	if currentDeviceID <= 0 {
+		return devices
+	}
+	for i := range devices {
+		if devices[i].Id == currentDeviceID {
+			devices[i].IsCurrent = true
+		}
+	}
+	return devices
+}
+
 // maskDeviceIdentifier keeps the first four characters of a device
 // identifier, enough to tell devices apart in a list, and hides the rest;
 // one of twelve characters or fewer is hidden entirely.

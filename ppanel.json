@@ -18983,6 +18983,9 @@
                 "ip": {
                     "type": "string"
                 },
+                "is_current": {
+                    "type": "boolean"
+                },
                 "online": {
                     "type": "boolean"
                 },

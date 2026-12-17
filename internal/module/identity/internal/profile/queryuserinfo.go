@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/perfect-panel/server/internal/infra/mapping"
+	"github.com/perfect-panel/server/internal/infra/requestctx"
 	dto "github.com/perfect-panel/server/internal/module/identity/contract"
 	"github.com/perfect-panel/server/pkg/xerr"
 )
@@ -44,8 +45,9 @@ func (s *Service) QueryUserInfo(ctx context.Context) (*dto.User, error) {
 		return getAuthTypePriority(userMethods[i].AuthType) < getAuthTypePriority(userMethods[j].AuthType)
 	})
 
+	currentDeviceID, _ := ctx.Value(requestctx.CtxKeyDeviceID).(int64)
 	resp.AuthMethods = userMethods
-	resp.UserDevices = maskDevices(resp.UserDevices)
+	resp.UserDevices = markCurrentDevice(maskDevices(resp.UserDevices), currentDeviceID)
 	return resp, nil
 }
 

@@ -184,6 +184,9 @@ func AuthenticateRequest(ctx context.Context, deps AuthDeps, token string) (cont
 	ctx = context.WithValue(ctx, requestctx.LoginType, claims.LoginType)
 	ctx = user.NewContext(ctx, userInfo)
 	ctx = context.WithValue(ctx, requestctx.CtxKeySessionID, claims.SessionID)
+	if claims.DeviceID != 0 {
+		ctx = context.WithValue(ctx, requestctx.CtxKeyDeviceID, claims.DeviceID)
+	}
 	ctx = requestmeta.WithActor(ctx, claims.UserID)
 	ctx = logger.ContextWithFields(ctx, logger.Field("actor_id", claims.UserID))
 	return ctx, nil

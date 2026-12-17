@@ -12,6 +12,7 @@ import (
 	"github.com/cloudwego/hertz/pkg/app/server"
 	"github.com/perfect-panel/server/internal/auth/usersession"
 	"github.com/perfect-panel/server/internal/config"
+	"github.com/perfect-panel/server/internal/infra/requestctx"
 	"github.com/perfect-panel/server/internal/module/identity/entity/user"
 	"github.com/perfect-panel/server/pkg/xerr"
 	"github.com/redis/go-redis/v9"
@@ -183,4 +184,38 @@ func TestAuthMiddlewareIsolatesFindDeviceForAuthErrors(t *testing.T) {
 			t.Fatalf("missing generation: code = %d (%v), want %d", xerr.CodeOf(err), err, xerr.InvalidAccess)
 		}
 	})
+}
+
+func TestAuthenticateRequestPropagatesDeviceID(t *testing.T) {
+	rdb := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: rdb.Addr(), MaxRetries: -1})
+	t.Cleanup(func() { _ = client.Close() })
+
+	deps := AuthDeps{
+		JWT:   config.JwtAuth{AccessSecret: sessionTestSecret},
+		Redis: client,
+		Accounts: sessionAccounts{
+			devices: map[int64]*user.Device{
+				9: {Id: 9, UserId: 7, Enabled: true},
+			},
+		},
+	}
+
+	deviceSigned := sessionToken(t, client, usersession.Grant{UserID: 7, LoginType: "device", DeviceID: 9})
+	deviceCtx, err := AuthenticateRequest(context.Background(), deps, deviceSigned)
+	if err != nil {
+		t.Fatalf("AuthenticateRequest(device) error = %v", err)
+	}
+	if got, ok := deviceCtx.Value(requestctx.CtxKeyDeviceID).(int64); !ok || got != 9 {
+		t.Fatalf("CtxKeyDeviceID = (%v, %v), want (9, true)", got, ok)
+	}
+
+	webSigned := sessionToken(t, client, usersession.Grant{UserID: 7, LoginType: "email"})
+	webCtx, err := AuthenticateRequest(context.Background(), deps, webSigned)
+	if err != nil {
+		t.Fatalf("AuthenticateRequest(web) error = %v", err)
+	}
+	if got, ok := webCtx.Value(requestctx.CtxKeyDeviceID).(int64); ok {
+		t.Fatalf("expected CtxKeyDeviceID omitted for web session, got %d", got)
+	}
 }

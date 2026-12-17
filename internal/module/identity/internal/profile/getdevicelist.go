@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/perfect-panel/server/internal/infra/mapping"
+	"github.com/perfect-panel/server/internal/infra/requestctx"
 	dto "github.com/perfect-panel/server/internal/module/identity/contract"
 	"github.com/perfect-panel/server/internal/module/identity/entity/user"
 	"github.com/perfect-panel/server/pkg/xerr"
@@ -25,8 +26,9 @@ func (s *Service) GetDeviceList(ctx context.Context) (*dto.GetDeviceListResponse
 	if err := mapping.Copy(&userRespList, list); err != nil {
 		return nil, xerr.Wrapf(err, xerr.ERROR, "map devices of user %d", userInfo.Id)
 	}
+	currentDeviceID, _ := ctx.Value(requestctx.CtxKeyDeviceID).(int64)
 	return &dto.GetDeviceListResponse{
 		Total: count,
-		List:  maskDevices(userRespList),
+		List:  markCurrentDevice(maskDevices(userRespList), currentDeviceID),
 	}, nil
 }

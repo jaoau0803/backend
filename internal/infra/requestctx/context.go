@@ -14,6 +14,8 @@ const (
 	CtxKeyUser CtxKey = "user"
 	// CtxKeySessionID holds the session ID of the access token.
 	CtxKeySessionID CtxKey = "sessionId"
+	// CtxKeyDeviceID holds the bound device ID of the access token, if any.
+	CtxKeyDeviceID CtxKey = "deviceId"
 	// CtxKeyRequestHost holds the Host the request was sent to.
 	CtxKeyRequestHost CtxKey = "requestHost"
 	// CtxKeyPlatform and CtxKeyPayment hold the platform and the payment

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/perfect-panel/server/internal/auth/password"
+	"github.com/perfect-panel/server/internal/infra/requestctx"
 	"github.com/perfect-panel/server/internal/module/billing/entity/wallet"
 	dto "github.com/perfect-panel/server/internal/module/identity/contract"
 	"github.com/perfect-panel/server/internal/module/identity/entity/user"
@@ -152,5 +153,74 @@ func TestUpdateUserPasswordReportsBindingsAndAudits(t *testing.T) {
 	}
 	if audit.Method != account.PasswordChange || !audit.Success || audit.LoginIP != identitytest.ClientIP {
 		t.Fatalf("audit = %+v", audit)
+	}
+}
+
+func TestOwnViewsMarkCurrentDeviceFromContext(t *testing.T) {
+	logtest.Discard(t)
+	env := identitytest.New(t)
+	svc := NewService(Deps{
+		Users: env.Store.User(), UserAuth: env.Store.UserAuth(), Devices: env.Store.UserDevice(),
+		UserCache: env.Store.UserCache(), Redis: env.Redis, Store: env.Store, Wallet: emptyWallets{},
+	})
+	enabled := true
+	owner := &user.User{Enable: &enabled}
+	if err := env.DB.Create(owner).Error; err != nil {
+		t.Fatal(err)
+	}
+	dev1 := &user.Device{UserId: owner.Id, Identifier: "aaaa1111222233334444555566667777", Enabled: true, Ip: "192.0.2.1"}
+	dev2 := &user.Device{UserId: owner.Id, Identifier: "bbbb1111222233334444555566667777", Enabled: true, Ip: "192.0.2.2"}
+	if err := env.DB.Create(dev1).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := env.DB.Create(dev2).Error; err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := env.Store.User().FindOne(context.Background(), owner.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	baseCtx := user.NewContext(identitytest.Context(), loaded)
+
+	// Without CtxKeyDeviceID, no device is marked current.
+	listNoCtx, err := svc.GetDeviceList(baseCtx)
+	if err != nil {
+		t.Fatalf("GetDeviceList(no ctx) error = %v", err)
+	}
+	for _, d := range listNoCtx.List {
+		if d.IsCurrent {
+			t.Fatalf("expected IsCurrent=false without CtxKeyDeviceID, got %+v", d)
+		}
+	}
+
+	// With CtxKeyDeviceID pointing to dev2, only dev2 is marked current.
+	ctxWithDevice := context.WithValue(baseCtx, requestctx.CtxKeyDeviceID, dev2.Id)
+	listWithCtx, err := svc.GetDeviceList(ctxWithDevice)
+	if err != nil {
+		t.Fatalf("GetDeviceList(with ctx) error = %v", err)
+	}
+	if len(listWithCtx.List) != 2 {
+		t.Fatalf("got %d devices, want 2", len(listWithCtx.List))
+	}
+	for _, d := range listWithCtx.List {
+		wantCurrent := d.Id == dev2.Id
+		if d.IsCurrent != wantCurrent {
+			t.Fatalf("GetDeviceList device id=%d IsCurrent=%v, want %v", d.Id, d.IsCurrent, wantCurrent)
+		}
+	}
+
+	infoWithCtx, err := svc.QueryUserInfo(ctxWithDevice)
+	if err != nil {
+		t.Fatalf("QueryUserInfo(with ctx) error = %v", err)
+	}
+	if len(infoWithCtx.UserDevices) != 2 {
+		t.Fatalf("got %d user devices, want 2", len(infoWithCtx.UserDevices))
+	}
+	for _, d := range infoWithCtx.UserDevices {
+		wantCurrent := d.Id == dev2.Id
+		if d.IsCurrent != wantCurrent {
+			t.Fatalf("QueryUserInfo device id=%d IsCurrent=%v, want %v", d.Id, d.IsCurrent, wantCurrent)
+		}
 	}
 }
